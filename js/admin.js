@@ -143,9 +143,8 @@ async function clientsView() {
       u.status !== 'blocked' && h('button', { class: 'btn quiet', onclick: set(u, 'blocked', `${u.name}: prieiga uždaryta`) }, u.status === 'pending' ? 'Atmesti' : 'Blokuoti')));
   const clients = users.filter(u => u.role !== 'admin'), by = s => clients.filter(u => u.status === s);
   const group = (name, l, empty) => (l.length || empty) && [h('h2', {}, l.length ? `${name} (${l.length})` : name), l.length ? h('ul', { class: 'rows' }, l.map(card)) : h('p', { class: 'none' }, empty)];
-  return [h('h1', {}, 'Klientai'), group('Laukia patvirtinimo', by('pending'), 'Naujų registracijų nėra.'),
-    group('Patvirtinti klientai', by('approved'), 'Patvirtintų klientų dar nėra.'), group('Prieiga uždaryta', by('blocked')), group('Administratoriai', users.filter(u => u.role === 'admin')),
-    clients.length > 0 && mailBox(clients)].flat(3).filter(Boolean);
+  return [h('div', { class: 'a-head' }, h('h1', {}, 'Klientai'), h('button', { class: 'btn', onclick: () => mailBox(clients) }, 'Eksportuoti el. paštus')), group('Laukia patvirtinimo', by('pending'), 'Naujų registracijų nėra.'),
+    group('Patvirtinti klientai', by('approved'), 'Patvirtintų klientų dar nėra.'), group('Prieiga uždaryta', by('blocked')), group('Administratoriai', users.filter(u => u.role === 'admin'))].flat(3).filter(Boolean);
 }
 
 const STATUS = { pending: 'Laukia', approved: 'Patvirtintas', blocked: 'Uždaryta' };
@@ -167,10 +166,12 @@ function mailBox(clients) {
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } }, 'Atsisiųsti CSV');
   const warn = h('p', { class: 'state' }, 'Sąraše yra klientų, kurie nesutiko gauti naujienlaiškių. Jiems naujienlaiškių nesiųskite.');
-  const paint = () => { const l = pick(); out.value = l.map(u => u.email).join(', '); count.textContent = l.length ? `Pasirinkta adresų: ${l.length}` : 'Pagal šiuos filtrus adresų nėra.'; copy.disabled = csv.disabled = !l.length; warn.hidden = l.every(u => u.newsletter); };
+  const paint = () => { const l = pick(); out.value = l.map(u => u.email).join(', '); count.textContent = l.length ? `Pasirinkta adresų: ${l.length}` : clients.length ? 'Pagal šiuos filtrus adresų nėra. Nuimkite vieną iš varnelių.' : 'Klientų dar nėra.'; copy.disabled = csv.disabled = !l.length; warn.hidden = l.every(u => u.newsletter); };
   consent.addEventListener('change', paint); approved.addEventListener('change', paint); paint();
-  return h('section', { class: 'mailbox' }, h('h2', {}, 'El. pašto adresai'), h('label', { class: 'check' }, consent, 'Tik sutikę gauti naujienlaiškius'), h('label', { class: 'check' }, approved, 'Tik patvirtinti klientai'),
+  const d = h('dialog', { class: 'editor mailbox', 'aria-label': 'Eksportuoti el. paštus' }, h('button', { class: 'close', 'aria-label': 'Uždaryti', onclick: () => d.close() }, '×'), h('h2', { tabindex: -1, autofocus: true }, 'Eksportuoti el. paštus'), h('label', { class: 'check' }, consent, `Tik sutikę gauti naujienlaiškius (${clients.filter(u => u.newsletter === true).length})`), h('label', { class: 'check' }, approved, `Tik patvirtinti klientai (${clients.filter(u => u.status === 'approved').length})`),
     count, warn, out, h('div', { class: 'row' }, copy, csv), h('small', {}, 'Siųsdami laišką adresus klijuokite į BCC lauką, kad klientai nematytų vieni kitų.'));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal();
 }
 
 /* ---------- Komentarai ---------- */
