@@ -1,0 +1,87 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isAdmin() {
+      return signedIn() && me().role == 'admin';
+    }
+    // Patvirtintas klientas arba administratorius
+    function isMember() {
+      return signedIn() && (me().status == 'approved' || me().role == 'admin');
+    }
+    function workIsPublished(id) {
+      return get(/databases/$(database)/documents/works/$(id)).data.published == true;
+    }
+
+    // Profiliai. Naujas profilis visada „pending“ ir „client“.
+    // Administratoriaus rolė suteikiama tik ranka, Firebase konsolėje.
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'note', 'email', 'status', 'role', 'emailVerified', 'createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'client'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.emailVerified == request.auth.token.email_verified
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 500;
+      allow update: if (signedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailVerified'])
+          && request.resource.data.emailVerified == request.auth.token.email_verified)
+        || (isAdmin() && resource.data.role != 'admin'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+          && request.resource.data.status in ['pending', 'approved', 'blocked']);
+      // Užblokuotas klientas negali ištrinti profilio ir registruotis iš naujo tuo pačiu
+      allow delete: if signedIn() && request.auth.uid == uid
+        && resource.data.role != 'admin' && resource.data.status != 'blocked';
+    }
+
+    match /works/{id} {
+      allow read: if isAdmin() || (isMember() && resource.data.published == true);
+      allow write: if isAdmin();
+
+      match /images/{n} {
+        allow read: if isAdmin() || (isMember() && workIsPublished(id));
+        allow write: if isAdmin();
+      }
+    }
+
+    match /comments/{id} {
+      allow read: if isMember() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['workId', 'text', 'uid', 'name', 'byAdmin', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == me().name
+        && request.resource.data.byAdmin == (me().role == 'admin')
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 1000
+        && request.resource.data.workId is string
+        && workIsPublished(request.resource.data.workId);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // Pavadinimas ir pasveikinimas matomi visiems, Telegram kontaktas – tik nariams
+    match /settings/public {
+      allow get: if true;
+      allow write: if isAdmin();
+    }
+    match /settings/members {
+      allow get: if isMember();
+      allow write: if isAdmin();
+    }
+  }
+}
