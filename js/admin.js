@@ -1,6 +1,8 @@
 import { db, isDemo } from './backend.js';
-import { h, $, toast, busy, confirmBox, errText, picture, date, telegramHandle, AVAIL, DEFAULTS, demoBar } from './ui.js';
-import { prepare, cover } from './image.js';
+import { h, $, toast, busy, confirmBox, errText, picture, date, telegramHandle, logo, imgUrl, readPublic, AVAIL, DEFAULTS, demoBar } from './ui.js';
+import { TEXTS, setTexts, defaultText } from './texts.js';
+import { THEMES, applyTheme } from './themes.js';
+import { prepare, cover, coverPhoto, logoImage } from './image.js';
 
 const root = $('#app');
 let pub = DEFAULTS.public, mem = DEFAULTS.members, me, section = 'works', users = [];
@@ -12,7 +14,7 @@ function gate(title, text, ...actions) {
 }
 const out = () => h('button', { class: 'btn quiet', onclick: () => db.signOut() }, 'Atsijungti');
 
-const SECTIONS = { works: ['Darbai', worksView], clients: ['Klientai', clientsView], comments: ['Komentarai', commentsView], settings: ['Nustatymai', settingsView] };
+const SECTIONS = { works: ['Darbai', worksView], clients: ['Klientai', clientsView], comments: ['Komentarai', commentsView], page: ['Puslapis', pageView], settings: ['Nustatymai', settingsView] };
 const body = h('main', { class: 'a-body' });
 let renderSeq = 0;
 function frame() {
@@ -20,7 +22,7 @@ function frame() {
   const nav = h('nav', { class: 'a-nav' }, Object.entries(SECTIONS).map(([k, [label]]) =>
     h('button', { 'aria-current': k === section ? 'page' : null, onclick: () => { section = k; frame(); render(); } }, label,
       k === 'clients' && pending > 0 && h('b', { 'aria-label': `laukia ${pending}` }, String(pending)))));
-  root.replaceChildren(h('header', { class: 'top' }, h('span', { class: 'brand' }, pub.brand),
+  root.replaceChildren(h('header', { class: 'top' }, h('a', { class: 'home', href: './' }, logo(pub)),
     h('nav', {}, h('a', { href: './' }, 'Galerija'), h('button', { class: 'link', onclick: () => db.signOut() }, 'Atsijungti'))), nav, body);
 }
 async function render() {
@@ -144,11 +146,52 @@ async function commentsView() {
   })) : h('p', { class: 'none' }, 'Komentarų dar nėra.')];
 }
 
+/* ---------- Puslapis: logotipas, spalvos, tekstai ---------- */
+async function pageView() {
+  const draft = { logo: pub.logo, cover: pub.cover, theme: pub.theme };
+  const brand = h('input', { required: true, maxlength: 60, value: pub.brand });
+  const image = (key, label, hint, make, empty) => {
+    const box = h('div', { class: 'pick-img p-' + key });
+    const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', onchange: () => { const f = file.files[0]; file.value = ''; if (f) busy(btn, async () => { draft[key] = await make(f); paint(); }); } });
+    const btn = h('button', { type: 'button', class: 'btn quiet', onclick: () => file.click() });
+    const del = h('button', { type: 'button', class: 'link bad', onclick: () => { draft[key] = null; paint(); } }, 'Pašalinti');
+    const paint = () => { box.replaceChildren(draft[key] ? h('img', { src: imgUrl(draft[key]), alt: label }) : h('span', {}, empty)); btn.textContent = draft[key] ? 'Pakeisti' : 'Įkelti'; del.hidden = !draft[key]; };
+    paint();
+    return h('div', { class: 'field' }, h('span', {}, label), box, h('div', { class: 'row' }, btn, del, file), h('small', {}, hint));
+  };
+  const themes = h('div', { class: 'themes', role: 'radiogroup', 'aria-label': 'Spalvos' }, Object.entries(THEMES).map(([id, c]) =>
+    h('label', {}, h('input', { type: 'radio', name: 'theme', value: id, checked: id === draft.theme, onchange: () => { draft.theme = id; applyTheme(id); } }),
+      h('span', { class: 'sw' }, [c.bg, c.soft, c.accent, c.deep].map(x => h('i', { style: { background: x } }))), c.name)));
+  const inputs = new Map();
+  const groups = TEXTS.map(([name, list], i) => h('details', { open: i === 0 }, h('summary', {}, name), h('div', { class: 'texts' }, list.map(([k, label, def, long]) => {
+    const val = pub.texts?.[k] ?? def;
+    const el = long ? h('textarea', { rows: Math.min(5, Math.ceil((val.length + 20) / 60) + 1), maxlength: 1500, value: val }) : h('input', { maxlength: 200, value: val });
+    inputs.set(k, el);
+    return field(label, el);
+  }))));
+  const btn = h('button', { class: 'btn' }, 'Išsaugoti puslapį');
+  return [h('div', { class: 'a-head' }, h('h1', {}, 'Puslapis'), h('a', { class: 'link', href: './', target: '_blank' }, 'Atidaryti svetainę')),
+    h('form', { class: 'settings', onsubmit: e => {
+      e.preventDefault();
+      busy(btn, async () => {
+        const texts = {};
+        for (const [k, el] of inputs) { const v = el.value.trim(); if (v !== defaultText(k)) texts[k] = v; }
+        const p = { brand: brand.value.trim(), ...draft, texts };
+        await db.savePublic(p); pub = p; setTexts(texts); frame(); toast('Išsaugota. Klientai pakeitimus matys perkrovę puslapį.');
+      });
+    } },
+      h('h2', {}, 'Logotipas ir pavadinimas'),
+      field('Pavadinimas', brand, 'Matomas naršyklės skirtuke, ant nuotraukų ir prie jūsų komentarų.'),
+      image('logo', 'Logotipas', 'Geriausia PNG permatomu fonu. Be logotipo rodomas ženklas su pavadinimu.', logoImage, 'Rodomas ženklas su pavadinimu'),
+      h('h2', {}, 'Spalvos'), themes,
+      h('h2', {}, 'Pirmo puslapio vaizdas'),
+      image('cover', 'Nuotrauka', 'Šią nuotrauką mato visi, net neprisijungę. Be nuotraukos rodomas besisukantis briliantas.', coverPhoto, 'Rodomas besisukantis briliantas'),
+      h('h2', {}, 'Tekstai'), h('p', { class: 'hint' }, 'Žodžius riestiniuose skliaustuose, pvz., {vardas}, palikite: jie pakeičiami tikrais duomenimis.'),
+      groups, h('div', { class: 'savebar' }, btn))];
+}
+
 /* ---------- Nustatymai ---------- */
 async function settingsView() {
-  const brand = h('input', { required: true, maxlength: 60, value: pub.brand });
-  const headline = h('input', { required: true, maxlength: 120, value: pub.headline });
-  const intro = h('textarea', { rows: 3, maxlength: 400, value: pub.intro });
   const tg = h('input', { value: mem.telegram, placeholder: '@vardas arba +370…' });
   const cats = h('input', { value: (mem.categories || []).join(', ') });
   const btn = h('button', { class: 'btn' }, 'Išsaugoti');
@@ -156,12 +199,10 @@ async function settingsView() {
     e.preventDefault();
     if (tg.value.trim() && !telegramHandle(tg.value)) { tg.focus(); return toast('Telegram vardas netinka. Įrašykite, pavyzdžiui, @vardas arba +37061234567.', true); }
     busy(btn, async () => {
-      const p = { brand: brand.value.trim(), headline: headline.value.trim(), intro: intro.value.trim() };
       const m = { telegram: tg.value.trim(), categories: [...new Set(cats.value.split(',').map(s => s.trim()).filter(Boolean))] };
-      await db.saveSettings(p, m); pub = p; mem = m; frame(); toast('Išsaugota');
+      await db.saveMembers(m); mem = m; toast('Išsaugota');
     });
-  } }, field('Pavadinimas', brand, 'Matomas viršuje, ant nuotraukų ir prie jūsų komentarų.'), field('Antraštė prisijungimo puslapyje', headline), field('Tekstas po antrašte', intro),
-    field('Telegram', tg, 'Į šį kontaktą klientai rašys iš kiekvieno darbo.'), field('Kategorijos', cats, 'Atskirkite kableliais.'), btn)];
+  } }, field('Telegram', tg, 'Į šį kontaktą klientai rašys iš kiekvieno darbo.'), field('Kategorijos', cats, 'Atskirkite kableliais.'), btn)];
 }
 
 /* ---------- Pradžia ---------- */
@@ -173,7 +214,8 @@ db.onAuth(async user => {
     me = await db.getProfile();
     if (me?.role !== 'admin') return gate('Skydelis skirtas juvelyrui', 'Ši paskyra neturi administratoriaus teisių.', h('a', { class: 'btn', href: './' }, 'Į galeriją'), out());
     const [p, m, u] = await Promise.all([db.getPublic(), db.getMembers(), db.listUsers()]);
-    pub = { ...DEFAULTS.public, ...p }; mem = { ...DEFAULTS.members, ...m }; users = u;
+    pub = readPublic(p); mem = { ...DEFAULTS.members, ...m }; users = u;
+    setTexts(pub.texts); applyTheme(pub.theme);
     if (users.some(x => x.status === 'pending' && x.role !== 'admin')) section = 'clients';
     frame(); render();
   } catch (e) { gate('Nepavyko atidaryti skydelio', errText(e), h('button', { class: 'btn', onclick: () => location.reload() }, 'Bandyti dar kartą')); }

@@ -1,5 +1,9 @@
 import { db, isDemo } from './backend.js';
-import { h, $, toast, busy, confirmBox, errText, picture, imgUrl, date, plural, gem, telegramUrl, AVAIL, DEFAULTS, demoBar } from './ui.js';
+import { h, $, toast, busy, confirmBox, errText, picture, imgUrl, date, plural, gem, logo, readPublic, telegramUrl, DEFAULTS, demoBar } from './ui.js';
+import { t, setTexts } from './texts.js';
+import { applyTheme } from './themes.js';
+import { gem3d } from './gem3d.js';
+import { zoom } from './zoom.js';
 
 const root = $('#app');
 const NEW_DAYS = 14;
@@ -11,64 +15,66 @@ const isNew = w => w.firstPublishedAt && Date.now() - w.firstPublishedAt < NEW_D
 const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', {}, hint));
 const show = (...n) => { root.replaceChildren(...n.filter(Boolean)); if (isDemo) document.body.prepend($('.demobar') || demoBar()); };
 
-/* ---------- Durys: prisijungimas ir registracija ---------- */
+/* ---------- Pirmas puslapis ir registracija ---------- */
+const known = { get: () => { try { return localStorage.getItem('known'); } catch { return null; } }, set: () => { try { localStorage.setItem('known', '1'); } catch { /* privatus langas */ } } };
 function door(panel) {
-  const g = h('div', { class: 'door-gem' });
-  show(h('main', { class: 'door' }, g,
-    h('div', { class: 'door-text' }, h('p', { class: 'brand' }, pub.brand), h('h1', {}, pub.headline), h('p', { class: 'intro' }, pub.intro)),
-    h('section', { class: 'panel' }, panel)));
-  gem(g);
+  // Keičiant formą puslapis neperpiešiamas, kad akmuo suktųsi toliau.
+  const old = $('.panel-in');
+  if (old) { old.replaceChildren(...[panel].flat(Infinity).filter(Boolean)); return; }
+  const art = h('div', { class: pub.cover ? 'door-art photo' : 'door-art' }, pub.cover && picture(pub.cover, ''));
+  show(h('main', { class: 'door' },
+    h('section', { class: 'hero' },
+      h('div', { class: 'hero-l' }, h('div', { class: 'door-logo' }, logo(pub)), art,
+        h('div', { class: 'door-text' }, h('h1', {}, t('headline')), t('intro') && h('p', { class: 'intro' }, t('intro')))),
+      h('div', { class: 'panel' }, h('div', { class: 'panel-in' }, panel))),
+    (t('aboutTitle') || t('aboutText')) && h('section', { class: 'about' }, h('h2', {}, t('aboutTitle')), h('p', {}, t('aboutText'))),
+    h('section', { class: 'steps' }, h('h2', {}, t('stepsTitle')), h('ol', {}, ['step1', 'step2', 'step3'].map(k => t(k) && h('li', {}, t(k)))))));
+  if (!pub.cover && !gem3d(art)) gem(art);
 }
-function tabs(active) {
-  return h('div', { class: 'tabs' },
-    h('button', { type: 'button', 'aria-pressed': String(active === 'in'), onclick: () => door(signInForm()) }, 'Prisijungti'),
-    h('button', { type: 'button', 'aria-pressed': String(active === 'up'), onclick: () => door(signUpForm()) }, 'Registruotis'));
-}
+const swap = form => { door(form); $('.panel-in input')?.focus({ preventScroll: true }); };
 function signInForm() {
   const email = h('input', { type: 'email', required: true, autocomplete: 'email', value: isDemo ? 'ruta@pavyzdys.lt' : '' });
   const pw = h('input', { type: 'password', required: true, autocomplete: 'current-password', value: isDemo ? 'demonstracija' : '' });
-  const btn = h('button', { class: 'btn wide' }, 'Prisijungti');
-  return [tabs('in'), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, () => db.signIn(email.value.trim(), pw.value)); } },
-    field('El. paštas', email), field('Slaptažodis', pw), btn,
+  const btn = h('button', { class: 'btn wide' }, t('inButton'));
+  return [h('h2', {}, t('inTitle')), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, async () => { await db.signIn(email.value.trim(), pw.value); known.set(); }); } },
+    field(t('fEmail'), email), field(t('fPassword'), pw), btn,
     h('button', { type: 'button', class: 'link', onclick: e => {
       if (!email.value || !email.checkValidity()) { email.focus(); return toast('Įrašykite savo el. paštą ir paspauskite dar kartą.', true); }
       busy(e.target, async () => { await db.resetPassword(email.value.trim()); toast('Jei toks el. paštas užregistruotas, išsiuntėme slaptažodžio keitimo nuorodą.'); });
-    } }, 'Pamiršau slaptažodį'))];
+    } }, t('forgot'))),
+    h('p', { class: 'other' }, t('toUp'), ' ', h('button', { class: 'link', onclick: () => swap(signUpForm()) }, t('upButton')))];
 }
 const nameInput = () => h('input', { required: true, minlength: 2, maxlength: 80, autocomplete: 'name' });
-const noteInput = () => h('textarea', { rows: 3, maxlength: 500 });
-const NAME_HINT = 'Matomas prie jūsų komentarų.';
-const NOTE_HINT = 'Pavyzdžiui, ką esate užsakę arba kas rekomendavo. Padės juvelyrui jus atpažinti.';
+const noteInput = () => h('textarea', { rows: 2, maxlength: 500 });
 function signUpForm() {
   const name = nameInput(), note = noteInput();
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
   const pw = h('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
-  const btn = h('button', { class: 'btn wide' }, 'Registruotis');
-  return [tabs('up'), h('form', { onsubmit: e => {
+  const btn = h('button', { class: 'btn wide' }, t('upButton'));
+  return [h('h2', {}, t('upTitle')), t('upText') && h('p', {}, t('upText')), h('form', { onsubmit: e => {
     e.preventDefault();
     busy(btn, async () => {
       registering = true;
-      try { await db.register({ name: name.value.trim(), email: email.value.trim(), pw: pw.value, note: note.value.trim() }); }
+      try { await db.register({ name: name.value.trim(), email: email.value.trim(), pw: pw.value, note: note.value.trim() }); known.set(); }
       finally { registering = false; if (db.user()) await route(db.user()); }
     });
   } },
-    field('Vardas ir pavardė', name, NAME_HINT), field('El. paštas', email), field('Slaptažodis', pw, 'Bent 8 simboliai.'),
-    field('Kaip mus pažįstate?', note, NOTE_HINT), btn,
-    h('small', {}, 'Vardą, el. paštą ir žinutę mato juvelyras. Paskyrą galite ištrinti bet kada.'))];
+    field(t('fName'), name, t('fNameHint')), field(t('fEmail'), email), field(t('fPassword'), pw, t('fPasswordHint')),
+    field(t('fNote'), note, t('fNoteHint')), btn, t('privacy') && h('small', {}, t('privacy'))),
+    h('p', { class: 'other' }, t('toIn'), ' ', h('button', { class: 'link', onclick: () => swap(signInForm()) }, t('inButton')))];
 }
 function completeForm() {
-  const name = nameInput(), note = noteInput(), btn = h('button', { class: 'btn wide' }, 'Pateikti juvelyrui');
-  return [h('h2', {}, 'Užbaikite registraciją'), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, async () => { await db.createProfile({ name: name.value.trim(), note: note.value.trim() }); await route(db.user()); }); } },
-    field('Vardas ir pavardė', name, NAME_HINT), field('Kaip mus pažįstate?', note, NOTE_HINT), btn, outLink())];
+  const name = nameInput(), note = noteInput(), btn = h('button', { class: 'btn wide' }, t('upButton'));
+  return [h('h2', {}, t('upTitle')), t('upText') && h('p', {}, t('upText')), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, async () => { await db.createProfile({ name: name.value.trim(), note: note.value.trim() }); await route(db.user()); }); } },
+    field(t('fName'), name, t('fNameHint')), field(t('fNote'), note, t('fNoteHint')), btn, outLink())];
 }
 const outLink = () => h('button', { type: 'button', class: 'link', onclick: () => db.signOut() }, 'Atsijungti');
 function waiting() {
-  if (me.status === 'blocked') return [h('h2', {}, 'Prieiga nesuteikta'), h('p', {}, 'Juvelyras šiai paskyrai prieigos nesuteikė. Jei manote, kad tai klaida, susisiekite su juo tiesiogiai.'), outLink()];
-  return [h('h2', {}, 'Laukiama patvirtinimo'),
-    h('p', {}, `${me.name}, jūsų registracija gauta. Kai juvelyras ją patvirtins, čia atsivers galerija.`),
-    !me.emailVerified && h('div', { class: 'notice' }, h('p', {}, `Patvirtinkite el. paštą: nuorodą išsiuntėme adresu ${me.email}. Juvelyras matys, kad adresas tikras.`),
-      h('button', { type: 'button', class: 'link', onclick: e => busy(e.target, async () => { await db.resendVerification(); toast('Laiškas išsiųstas dar kartą. Patikrinkite ir šlamšto aplanką.'); }) }, 'Siųsti laišką dar kartą')),
-    h('button', { class: 'btn wide', onclick: e => busy(e.target, async () => { await route(db.user()); if (me?.status === 'pending') toast('Juvelyras dar nepatvirtino.'); }) }, 'Patikrinti dar kartą'), outLink()];
+  if (me.status === 'blocked') return [h('h2', {}, t('blockTitle')), h('p', {}, t('blockText')), outLink()];
+  return [h('h2', {}, t('waitTitle')), h('p', {}, t('waitText', { vardas: me.name })),
+    !me.emailVerified && h('div', { class: 'notice' }, h('p', {}, t('verifyText', { email: me.email })),
+      h('button', { type: 'button', class: 'link', onclick: e => busy(e.target, async () => { await db.resendVerification(); toast('Laiškas išsiųstas dar kartą. Patikrinkite ir šlamšto aplanką.'); }) }, t('verifyAgain'))),
+    h('button', { class: 'btn wide', onclick: e => busy(e.target, async () => { await route(db.user()); if (me?.status === 'pending') toast('Juvelyras dar nepatvirtino.'); }) }, t('waitButton')), outLink()];
 }
 
 /* ---------- Galerija ---------- */
@@ -76,11 +82,11 @@ async function gallery() {
   const first = await db.listWorks({});
   first.items.forEach(w => cache.set(w.id, w));
   const tg = telegramUrl(mem.telegram);
-  const header = h('header', { class: 'top' }, h('a', { class: 'brand', href: '#/' }, pub.brand),
+  const header = h('header', { class: 'top' }, h('a', { class: 'home', href: '#/' }, logo(pub)),
     h('nav', {}, tg && h('a', { href: tg, target: '_blank', rel: 'noopener' }, 'Telegram'),
       me.role === 'admin' && h('a', { href: 'admin.html' }, 'Skydelis'),
       h('button', { class: 'link', onclick: account }, 'Paskyra')));
-  if (!first.items.length) return show(header, h('main', { class: 'empty' }, h('h1', {}, 'Galerija ruošiama'), h('p', {}, 'Pirmieji darbai čia pasirodys, kai tik juvelyras juos paskelbs.'), me.role === 'admin' && h('a', { class: 'btn', href: 'admin.html' }, 'Įkelti darbą')));
+  if (!first.items.length) return show(header, h('main', { class: 'empty' }, h('h1', {}, t('emptyTitle')), h('p', {}, t('emptyText')), me.role === 'admin' && h('a', { class: 'btn', href: 'admin.html' }, 'Įkelti darbą')));
   show(header, h('main', {}, slider(first.items.slice(0, 5)), wall(first)));
 }
 
@@ -105,9 +111,9 @@ function slider(items) {
     frames.forEach((f, j) => { const d = (j - i + n) % n; f.el.dataset.pos = d === 0 ? 'on' : d === 1 ? 'next' : d === n - 1 ? 'prev' : 'off'; f.el.tabIndex = d ? -1 : 0; f.el.setAttribute('aria-hidden', String(!!d)); });
     dots.forEach((d, j) => d.setAttribute('aria-current', String(j === i)));
     const w = items[i];
-    el.style.setProperty('--tint', w.tint || '#dcd9e6');
+    el.style.setProperty('--tint', w.tint || 'var(--soft)');
     text.replaceChildren(h('h1', {}, w.title), h('p', {}, w.materials || w.category),
-      h('button', { class: 'btn', onclick: () => open(w.id) }, 'Peržiūrėti darbą'));
+      h('button', { class: 'btn', onclick: () => open(w.id) }, t('view')));
     if (!still.matches) text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
   }
   el.addEventListener('pointerdown', e => { x0 = e.clientX; });
@@ -118,6 +124,10 @@ function slider(items) {
   go(0);
   return el;
 }
+function expandIcon() {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'); s.append(p); return s;
+}
 function chevron(d) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
@@ -127,10 +137,10 @@ function chevron(d) {
 function wall(first) {
   let category = '', last = first.items.at(-1)?.id, seq = 0;
   const grid = h('div', { class: 'wall' });
-  const more = h('button', { class: 'btn quiet', onclick: () => busy(more, () => load(false)) }, 'Rodyti daugiau');
+  const more = h('button', { class: 'btn quiet', onclick: () => busy(more, () => load(false)) }, t('more'));
   const cats = ['', ...(mem.categories || [])].map(c => h('button', { 'aria-pressed': String(!c), onclick: e => {
     category = c; cats.forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); load(true).catch(x => toast(errText(x), true));
-  } }, c || 'Visi darbai'));
+  } }, c || t('all')));
   // Stulpeliai dedami pagal eilę, kad naujausi darbai liktų viršuje.
   let cols = [], items = [];
   const count = () => (innerWidth < 640 ? 2 : innerWidth < 1100 ? 3 : 4);
@@ -142,17 +152,17 @@ function wall(first) {
     if (my !== seq) return;
     if (reset) { items = []; layout(); }
     add(r);
-    if (!items.length) grid.replaceChildren(h('p', { class: 'none' }, 'Šioje kategorijoje darbų dar nėra.'));
+    if (!items.length) grid.replaceChildren(h('p', { class: 'none' }, t('emptyCat')));
   }
   layout(); add(first);
   const onSize = () => { if (!grid.isConnected) return removeEventListener('resize', onSize); if (items.length && cols.length !== count()) layout(); };
   addEventListener('resize', onSize);
-  return h('section', { class: 'works' }, h('h2', { class: 'sr' }, 'Visi darbai'), h('div', { class: 'cats' }, cats), grid, h('div', { class: 'more' }, more));
+  return h('section', { class: 'works' }, h('div', { class: 'works-head' }, h('h2', {}, t('galleryTitle')), t('galleryText') && h('p', {}, t('galleryText'))), h('div', { class: 'cats' }, cats), grid, h('div', { class: 'more' }, more));
 }
 const tile = w => h('button', { class: 'tile', onclick: () => open(w.id) },
   picture(w.thumb, '', { width: w.w, height: w.h, loading: 'lazy', style: { background: w.tint } }),
   h('span', { class: 'tile-t' }, w.title),
-  h('span', { class: 'tile-m' }, isNew(w) && h('b', {}, 'Nauja'), w.availability === 'sold' ? 'Parduota' : w.category));
+  h('span', { class: 'tile-m' }, isNew(w) && h('b', {}, t('fresh')), w.availability === 'sold' ? t('sold') : w.category));
 
 /* ---------- Darbo langas ---------- */
 const open = id => { location.hash = '#/darbas/' + id; };
@@ -172,31 +182,32 @@ async function viewer(id) {
     const b = await pics[i].catch(e => { toast(errText(e), true); pics[i] = null; return null; });
     if (b && cur === i) { big.removeAttribute('width'); big.removeAttribute('height'); big.src = imgUrl(b); }
   };
+  const full = () => zoom({ count: w.imageCount, start: cur, thumb: w.thumb, alt: w.title, get: i => (pics[i] ??= db.getImage(w.id, i)).catch(e => { pics[i] = null; toast(errText(e), true); return null; }), onChange: i => { if (i !== cur) pick(i); } });
   if (w.imageCount > 1) for (let i = 0; i < w.imageCount; i++) thumbs.append(h('button', { onclick: () => pick(i), 'aria-label': `${i + 1} nuotrauka iš ${w.imageCount}` }, String(i + 1)));
   const tg = telegramUrl(mem.telegram, w);
-  const list = h('ul', { class: 'comments' }), title = h('h3', {}, 'Komentarai');
-  const box = h('textarea', { rows: 2, maxlength: 1000, required: true, 'aria-label': 'Jūsų komentaras', placeholder: 'Klausimas arba įspūdis' });
-  const send = h('button', { class: 'btn' }, 'Komentuoti');
+  const list = h('ul', { class: 'comments' }), title = h('h3', {}, t('comments'));
+  const box = h('textarea', { rows: 2, maxlength: 1000, required: true, 'aria-label': 'Jūsų komentaras', placeholder: t('commentHint') });
+  const send = h('button', { class: 'btn' }, t('commentButton'));
   const refresh = async () => {
     const cs = await db.listComments(w.id);
-    title.textContent = cs.length ? plural(cs.length, 'komentaras', 'komentarai', 'komentarų') : 'Komentarai';
+    title.textContent = cs.length ? plural(cs.length, 'komentaras', 'komentarai', 'komentarų') : t('comments');
     list.replaceChildren(...(cs.length ? cs.map(c => h('li', { class: c.byAdmin ? 'by-admin' : '' },
       h('div', { class: 'c-head' }, h('strong', {}, c.byAdmin ? pub.brand : c.name), h('time', {}, date(c.createdAt))),
       h('p', {}, c.text),
       (c.uid === me.uid || me.role === 'admin') && h('button', { class: 'link', onclick: async e => { const b = e.target; if (await confirmBox('Ištrinti šį komentarą?', 'Ištrinti')) busy(b, async () => { await db.deleteComment(c.id); await refresh(); }); } }, 'Ištrinti')))
-      : [h('li', { class: 'none' }, 'Komentarų dar nėra. Būkite pirmi.')]));
+      : [h('li', { class: 'none' }, t('noComments'))]));
   };
-  dlg = h('dialog', { class: 'viewer', 'aria-label': w.title, style: { '--tint': w.tint || '#dcd9e6' } },
+  dlg = h('dialog', { class: 'viewer', 'aria-label': w.title, style: { '--tint': w.tint || 'var(--soft)' } },
     h('button', { class: 'close', 'aria-label': 'Uždaryti', onclick: () => dlg.close() }, '×'),
-    h('div', { class: 'v-img' }, big, thumbs),
+    h('div', { class: 'v-img' }, h('button', { class: 'enlarge', 'aria-label': 'Rodyti nuotrauką per visą ekraną', onclick: full }, big, h('span', { class: 'en-ico', 'aria-hidden': 'true' }, expandIcon())), thumbs),
     h('div', { class: 'v-info' },
       h('h2', { tabindex: -1, autofocus: true }, w.title),
       h('p', { class: 'materials' }, w.materials),
       w.description && h('p', { class: 'desc' }, w.description),
-      h('p', { class: 'avail', 'data-a': w.availability }, AVAIL[w.availability] || ''),
-      tg && h('a', { class: 'btn wide', href: tg, target: '_blank', rel: 'noopener' }, 'Rašyti juvelyrui per Telegram'),
+      h('p', { class: 'avail', 'data-a': w.availability }, w.availability ? t(w.availability) : ''),
+      tg && h('a', { class: 'btn wide', href: tg, target: '_blank', rel: 'noopener' }, t('tgButton')),
       title, list,
-      h('form', { class: 'c-form', onsubmit: e => { e.preventDefault(); const t = box.value.trim(); if (t) busy(send, async () => { await db.addComment(w.id, t, me); box.value = ''; await refresh(); }); } }, box, send)));
+      h('form', { class: 'c-form', onsubmit: e => { e.preventDefault(); const msg = box.value.trim(); if (msg) busy(send, async () => { await db.addComment(w.id, msg, me); box.value = ''; await refresh(); }); } }, box, send)));
   const mine = dlg;
   mine.addEventListener('close', () => { mine.remove(); if (dlg === mine) { dlg = null; if (location.hash.startsWith('#/darbas/')) history.pushState(null, '', '#/'); } });
   mine.addEventListener('click', e => { if (e.target === mine) mine.close(); });
@@ -232,7 +243,7 @@ addEventListener('popstate', openFromHash);
 async function route(user) {
   if (registering) return;
   try {
-    if (!user) { me = null; cache.clear(); closeViewer(); return door(signInForm()); }
+    if (!user) { me = null; cache.clear(); closeViewer(); return door(known.get() || isDemo ? signInForm() : signUpForm()); }
     me = await db.getProfile();
     if (!me) return door(completeForm());
     if (me.status !== 'approved' && me.role !== 'admin') return door(waiting());
@@ -243,6 +254,8 @@ async function route(user) {
     show(h('main', { class: 'empty' }, h('h1', {}, 'Nepavyko atidaryti galerijos'), h('p', {}, errText(e)), h('button', { class: 'btn', onclick: () => location.reload() }, 'Bandyti dar kartą')));
   }
 }
-try { pub = { ...DEFAULTS.public, ...await db.getPublic() }; } catch (e) { console.error(e); }
+try { pub = readPublic(await db.getPublic()); } catch (e) { console.error(e); }
+setTexts(pub.texts);
+applyTheme(pub.theme);
 document.title = pub.brand;
 db.onAuth(route);

@@ -73,9 +73,18 @@ const api = {
     await F.deleteUser(u);
   },
 
-  getPublic: async () => (await F.getDoc(ref('settings', 'public'))).data() || {},
+  async getPublic() {
+    const p = (await F.getDoc(ref('settings', 'public'))).data() || {};
+    for (const k of ['logo', 'cover']) if (p[k]) p[k] = p[k].toUint8Array();
+    return p;
+  },
   getMembers: async () => (await F.getDoc(ref('settings', 'members'))).data() || {},
-  async saveSettings(p, m) { await F.setDoc(ref('settings', 'public'), p); await F.setDoc(ref('settings', 'members'), m); },
+  async savePublic(p) {
+    const d = { ...p };
+    for (const k of ['logo', 'cover']) d[k] = p[k] ? F.Bytes.fromUint8Array(p[k]) : null;
+    await F.setDoc(ref('settings', 'public'), d);
+  },
+  saveMembers: m => F.setDoc(ref('settings', 'members'), m),
 
   async listWorks({ category, after, limit = 12, all } = {}) {
     const c = [];

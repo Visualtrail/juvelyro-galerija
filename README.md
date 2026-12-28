@@ -3,7 +3,7 @@
 Uždara juvelyro darbų galerija. Klientai registruojasi patys, o galeriją pamato tik juvelyrui patvirtinus paskyrą.
 
 - `index.html` – kliento pusė: registracija, galerija, komentarai, Telegram nuoroda
-- `admin.html` – juvelyro skydelis: darbai, klientai, komentarai, nustatymai
+- `admin.html` – juvelyro skydelis: darbai, klientai, komentarai, puslapio tekstai, logotipas ir spalvos
 - `firestore.rules` – saugumo taisyklės, kurias vykdo Firebase serveris
 - `js/config.js` – vienintelis failas, kurį reikia pakeisti
 
@@ -31,7 +31,7 @@ Kol `js/config.js` neužpildytas, svetainė veikia demonstraciniu režimu su pav
 
 1. Užsiregistruokite svetainėje kaip paprastas klientas.
 2. Firebase konsolėje: **Firestore → Data → users → jūsų įrašas**, lauką `role` pakeiskite iš `client` į `admin`.
-3. Atidarykite `…/admin.html`, skiltyje **Nustatymai** įrašykite pavadinimą ir Telegram kontaktą.
+3. Atidarykite `…/admin.html`, skiltyje **Puslapis** įkelkite logotipą, pasirinkite spalvas ir pakeiskite tekstus, skiltyje **Nustatymai** įrašykite Telegram kontaktą.
 
 Administratoriaus teisių per svetainę gauti neįmanoma, jos suteikiamos tik konsolėje.
 

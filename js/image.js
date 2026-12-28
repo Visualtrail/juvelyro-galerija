@@ -66,3 +66,23 @@ export async function cover(bytes) {
   const c = draw(src, 2000);
   return { thumb: await encode(draw(c, 720), 90_000), w: c.width, h: c.height, tint: tintOf(c) };
 }
+
+// Pirmo puslapio nuotrauka
+export async function coverPhoto(file) { return encode(draw(await decode(file), 1600), 600_000); }
+// Logotipas: PNG su permatomu fonu, apkarpytas iki turinio
+export async function logoImage(file) {
+  const src = await decode(file), sw = src.naturalWidth || src.width || 600, sh = src.naturalHeight || src.height || 200;
+  for (let long = 640; ; long *= .8) {
+    const k = Math.min(1, long / Math.max(sw, sh)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) throw Object.assign(new Error('empty'), { userText: 'Šis paveikslėlis tuščias.' });
+    const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+    o.getContext('2d').drawImage(c, -x0, -y0);
+    const b = await new Promise(r => o.toBlob(r, 'image/png'));
+    if (b.size <= 150_000) return new Uint8Array(await b.arrayBuffer());
+  }
+}

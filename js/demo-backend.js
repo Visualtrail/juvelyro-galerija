@@ -80,7 +80,7 @@ const api = {
   getProfile: async () => current,
   async deleteAccount() { users.splice(users.indexOf(current), 1); say(null); },
   getPublic: async () => pub, getMembers: async () => mem,
-  async saveSettings(p, m) { pub = p; mem = m; },
+  async savePublic(p) { pub = p; }, async saveMembers(m) { mem = m; },
   async listWorks({ category, after, limit = 12, all } = {}) {
     await ready;
     const r = works.filter(w => (all || w.published) && (!category || w.category === category) && (!after || w.id > after)).sort((a, b) => (a.id < b.id ? -1 : 1));

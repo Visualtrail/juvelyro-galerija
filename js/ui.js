@@ -1,4 +1,6 @@
 // Bendri pagalbiniai įrankiai abiem puslapiams.
+import { t as text } from './texts.js';
+
 export function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -70,7 +72,7 @@ export function confirmBox(text, action) {
 const urls = new WeakMap();
 export function imgUrl(bytes) {
   if (!bytes) return '';
-  if (!urls.has(bytes)) urls.set(bytes, URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 0x52 ? 'image/webp' : 'image/jpeg' })));
+  if (!urls.has(bytes)) urls.set(bytes, URL.createObjectURL(new Blob([bytes], { type: bytes[0] === 0x89 ? 'image/png' : 'image/jpeg' })));
   return urls.get(bytes);
 }
 export const picture = (bytes, alt, props = {}) =>
@@ -85,8 +87,15 @@ export const plural = (n, one, few, many) => {
 
 export const AVAIL = { available: 'Galima įsigyti', order: 'Gaminama pagal užsakymą', sold: 'Parduota' };
 export const DEFAULTS = {
-  public: { brand: 'Juvelyro galerija', headline: 'Nauji darbai, kuriuos pirmieji matote jūs', intro: 'Tai uždara galerija juvelyro klientams. Užsiregistruokite, o juvelyras patvirtins jūsų paskyrą asmeniškai.' },
+  public: { brand: 'Mia juvelyrika', theme: 'rose', texts: {}, logo: null, cover: null },
   members: { telegram: '', categories: ['Žiedai', 'Auskarai', 'Pakabukai', 'Apyrankės'] }
+};
+
+// Ankstesnėje versijoje antraštė ir tekstas buvo saugomi atskirai.
+export const readPublic = p => {
+  const { headline, intro, ...rest } = p;
+  const old = { ...(headline && !headline.startsWith('Nauji darbai, kuriuos') && { headline }), ...(intro && !intro.startsWith('Tai uždara galerija') && { intro }) };
+  return { ...DEFAULTS.public, ...rest, texts: { ...old, ...rest.texts } };
 };
 
 // Priima @vardas, t.me/vardas arba +370… ir grąžina nuorodos dalį
@@ -99,8 +108,18 @@ export function telegramUrl(handle, work) {
   const t = telegramHandle(handle);
   if (!t) return '';
   const link = new URL('./', location.href).href.split('#')[0] + '#/darbas/' + (work?.id || '');
-  const text = work ? `Sveiki, rašau dėl darbo „${work.title}“: ${link}` : 'Sveiki, rašau iš jūsų galerijos.';
-  return `https://t.me/${t}?text=${encodeURIComponent(text)}`;
+  const msg = work ? `${text('tgText', { pavadinimas: work.title })} ${link}` : 'Sveiki, rašau iš jūsų galerijos.';
+  return `https://t.me/${t}?text=${encodeURIComponent(msg)}`;
+}
+
+// Įkeltas logotipas arba ženklas su pavadinimu
+export function logo(pub) {
+  if (pub.logo) return h('img', { class: 'logo-img', src: imgUrl(pub.logo), alt: pub.brand, draggable: 'false' });
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  s.setAttribute('viewBox', '0 0 48 48'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', 'M15 4h18l11 11v18L33 44H15L4 33V15zM18 15h12l3 3v12l-3 3H18l-3-3V18zM15 4l3 11M33 4l-3 11M44 15l-11 3M44 33l-11-3M33 44l-3-11M15 44l3-11M4 33l11-3M4 15l11 3');
+  s.append(p);
+  return h('span', { class: 'logo' }, s, h('span', {}, pub.brand));
 }
 
 /* Briliantinio šlifavimo vaizdas iš viršaus: briaunų spalva priklauso nuo šviesos kampo. */
