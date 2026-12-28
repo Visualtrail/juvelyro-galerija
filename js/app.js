@@ -182,16 +182,29 @@ async function viewer(id) {
   closeViewer();
   openId = id;
   let cur = 0;
-  const big = picture(w.thumb, w.title, { class: 'big', width: w.w, height: w.h });
-  const pics = [];
-  const thumbs = h('div', { class: 'thumbs' });
-  const pick = async i => {
+  const n = w.imageCount || 1, pics = [];
+  const imgs = Array.from({ length: n }, (_, i) => (i ? h('img', { class: 'big', alt: `${w.title}, ${i + 1} nuotrauka`, draggable: 'false', oncontextmenu: e => e.preventDefault() }) : picture(w.thumb, w.title, { class: 'big' })));
+  const big = imgs[0], thumbs = h('div', { class: 'thumbs' });
+  // Nuotraukos sudėtos į vieną juostą: telefone ji slenkama pirštu, kompiuteryje – rodyklėmis.
+  const track = h('div', { class: 'track', style: { '--ratio': `${w.w} / ${w.h}` } }, imgs.map((img, i) => h('button', { class: 'enlarge', 'aria-label': `Rodyti ${i + 1} nuotrauką per visą ekraną`, onclick: () => full() }, img)));
+  const arrow = (d, label) => n > 1 && h('button', { class: 'v-arrow ' + (d < 0 ? 'prev' : 'next'), 'aria-label': label, onclick: () => pick(cur + d, true) }, chevron(d));
+  const back = arrow(-1, 'Ankstesnė nuotrauka'), fwd = arrow(1, 'Kita nuotrauka');
+  const load = async i => {
+    if (i < 0 || i >= n || imgs[i].dataset.full) return;
+    const b = await (pics[i] ??= db.getImage(w.id, i)).catch(e => { if (i === cur) toast(errText(e), true); pics[i] = null; return null; });
+    if (b) { imgs[i].src = imgUrl(b); imgs[i].dataset.full = '1'; }
+  };
+  const mark = i => {
     cur = i;
     [...thumbs.children].forEach((b, j) => b.setAttribute('aria-current', String(j === i)));
-    pics[i] ??= db.getImage(w.id, i);
-    const b = await pics[i].catch(e => { toast(errText(e), true); pics[i] = null; return null; });
-    if (b && cur === i) { big.removeAttribute('width'); big.removeAttribute('height'); big.src = imgUrl(b); }
+    [...track.children].forEach((b, j) => { b.tabIndex = j === i ? 0 : -1; });
+    if (n > 1 && [back, fwd].includes(document.activeElement)) track.children[i].focus({ preventScroll: true });
+    if (n > 1) { back.hidden = i === 0; fwd.hidden = i === n - 1; }
+    load(i).then(() => load(i + 1)); // kita paruošiama iš anksto, kad slenkant nereikėtų laukti
   };
+  const pick = (i, smooth) => { i = Math.max(0, Math.min(n - 1, i)); track.scrollTo({ left: i * track.clientWidth, behavior: smooth && !still ? 'smooth' : 'instant' }); mark(i); };
+  let settle;
+  track.addEventListener('scroll', () => { clearTimeout(settle); settle = setTimeout(() => { const i = Math.round(track.scrollLeft / track.clientWidth); if (i !== cur && track.clientWidth) mark(i); }, 70); }, { passive: true });
   // Per visą ekraną galima slinkti per visas nuotraukas, o po paskutinės – į kitą darbą.
   const full = () => {
     let zw = w, zi = cur;
@@ -204,7 +217,7 @@ async function viewer(id) {
       zw = nw; zi = ni; return slide();
     }, onClose: () => { if (zw !== w) open(zw.id); else if (zi !== cur) pick(zi); } });
   };
-  if (w.imageCount > 1) for (let i = 0; i < w.imageCount; i++) thumbs.append(h('button', { onclick: () => pick(i), 'aria-label': `${i + 1} nuotrauka iš ${w.imageCount}` }, String(i + 1)));
+  if (w.imageCount > 1) for (let i = 0; i < w.imageCount; i++) thumbs.append(h('button', { onclick: () => pick(i, true), 'aria-label': `${i + 1} nuotrauka iš ${w.imageCount}` }, String(i + 1)));
   const tg = telegramUrl(mem.telegram, w);
   const list = h('ul', { class: 'comments' }), title = h('h3', {}, t('comments'));
   const box = h('textarea', { name: 'komentaras', id: 'komentaras', autocapitalize: 'sentences', rows: 2, maxlength: 1000, required: true, 'aria-label': 'Jūsų komentaras', placeholder: t('commentHint') });
@@ -220,7 +233,7 @@ async function viewer(id) {
   };
   dlg = h('dialog', { class: 'viewer', 'aria-label': w.title, style: { '--tint': w.tint || 'var(--soft)' } },
     h('button', { class: 'close', 'aria-label': 'Uždaryti', onclick: () => dlg.close() }, '×'),
-    h('div', { class: 'v-img' }, h('button', { class: 'enlarge', 'aria-label': 'Rodyti nuotrauką per visą ekraną', onclick: full }, big, h('span', { class: 'en-ico', 'aria-hidden': 'true' }, expandIcon())), thumbs),
+    h('div', { class: 'v-img' }, track, back, fwd, h('span', { class: 'en-ico', 'aria-hidden': 'true' }, expandIcon()), thumbs),
     h('div', { class: 'v-info' },
       h('h2', { tabindex: -1, autofocus: true }, w.title),
       h('p', { class: 'materials' }, w.materials),
@@ -231,6 +244,12 @@ async function viewer(id) {
       h('form', { class: 'c-form', onsubmit: e => { e.preventDefault(); const msg = box.value.trim(); if (msg) busy(send, async () => { await db.addComment(w.id, msg, me); box.value = ''; await refresh(); }); } }, box, send)));
   const mine = dlg;
   mine.addEventListener('close', () => { mine.remove(); if (dlg === mine) { dlg = openId = null; if (location.hash.startsWith('#/darbas/')) history.pushState(null, '', '#/'); } });
+  mine.addEventListener('keydown', e => {
+    if (e.target.matches('input,textarea') || n < 2) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pick(cur + (e.key === 'ArrowRight' ? 1 : -1), true); }
+  });
+  const fit = () => { if (!mine.isConnected) return removeEventListener('resize', fit); track.scrollTo({ left: cur * track.clientWidth, behavior: 'instant' }); };
+  addEventListener('resize', fit);
   mine.addEventListener('click', e => { if (e.target === mine) mine.close(); });
   const src = growFrom; growFrom = null;
   grow(src, () => { document.body.append(mine); mine.showModal(); }, big);
