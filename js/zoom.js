@@ -56,6 +56,7 @@ export function zoom({ slide, step, onClose }) {
   for (const n of ['touchstart', 'touchmove', 'gesturestart']) area.addEventListener(n, e => e.preventDefault(), { passive: false });
   area.addEventListener('pointerdown', e => {
     if (busy) return;
+    e.preventDefault(); // kitaip dvigubas palietimas pažymi tekstą ir nutraukia slinkimą
     if (e.isPrimary) pts.clear();
     try { area.setPointerCapture(e.pointerId); } catch { /* pirštas jau pakeltas */ }
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });

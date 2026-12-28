@@ -4,6 +4,7 @@ import { t, setTexts } from './texts.js';
 import { applyTheme } from './themes.js';
 import { gem3d } from './gem3d.js';
 import { zoom } from './zoom.js';
+import { rise, reveal, litText, ticker, grow, still } from './motion.js';
 import { contactsBlock } from './contacts.js';
 
 const root = $('#app');
@@ -11,7 +12,6 @@ const NEW_DAYS = 14;
 let pub = DEFAULTS.public, mem = DEFAULTS.members, me = null, registering = false;
 const cache = new Map();
 let order = []; // darbai ta tvarka, kuria rodomi galerijoje
-const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const isNew = w => w.firstPublishedAt && Date.now() - w.firstPublishedAt < NEW_DAYS * 864e5;
 const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', {}, hint));
@@ -27,16 +27,17 @@ function door(panel) {
   show(h('main', { class: 'door' },
     h('section', { class: 'hero' },
       h('div', { class: 'hero-l' }, h('div', { class: 'door-logo' }, logo(pub)), art,
-        h('div', { class: 'door-text' }, h('h1', {}, t('headline')), t('intro') && h('p', { class: 'intro' }, t('intro')))),
+        h('div', { class: 'door-text' }, rise(h('h1', {}, t('headline')), 250), t('intro') && h('p', { class: 'intro late' }, t('intro')))),
       h('div', { class: 'panel' }, h('div', { class: 'panel-in' }, panel))),
-    (t('aboutTitle') || t('aboutText')) && h('section', { class: 'about' }, h('h2', {}, t('aboutTitle')), h('p', {}, t('aboutText'))),
-    h('section', { class: 'steps' }, h('h2', {}, t('stepsTitle')), h('ol', {}, ['step1', 'step2', 'step3'].map(k => t(k) && h('li', {}, t(k)))))));
+    t('ticker') && ticker(t('ticker')),
+    (t('aboutTitle') || t('aboutText')) && h('section', { class: 'about' }, reveal(h('h2', {}, t('aboutTitle'))), litText(h('p', {}, t('aboutText')))),
+    h('section', { class: 'steps' }, h('h2', {}, t('stepsTitle')), h('ol', {}, ['step1', 'step2', 'step3'].map(k => t(k) && reveal(h('li', {}, t(k))))))));
   if (pub.contacts) $('.door').append(contactsBlock(pub.contacts, 'h2'));
   if (!pub.cover && !gem3d(art)) gem(art);
 }
 const swap = form => { door(form); $('.panel-in input')?.focus({ preventScroll: true }); };
 function signInForm() {
-  const email = h('input', { type: 'email', required: true, autocomplete: 'email', value: isDemo ? 'ruta@pavyzdys.lt' : '' });
+  const email = h('input', { type: 'email', name: 'email', required: true, autocomplete: 'username', value: isDemo ? 'ruta@pavyzdys.lt' : '' });
   const pw = h('input', { type: 'password', required: true, autocomplete: 'current-password', value: isDemo ? 'demonstracija' : '' });
   const btn = h('button', { class: 'btn wide' }, t('inButton'));
   return [h('h2', {}, t('inTitle')), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, async () => { await db.signIn(email.value.trim(), pw.value); known.set(); }); } },
@@ -48,9 +49,10 @@ function signInForm() {
     h('p', { class: 'other' }, t('toUp'), ' ', h('button', { class: 'link', onclick: () => swap(signUpForm()) }, t('upButton')))];
 }
 const nameInput = () => h('input', { required: true, minlength: 2, maxlength: 80, autocomplete: 'name' });
+const newsBox = on => { const box = h('input', { type: 'checkbox', checked: !!on }); return { box, el: h('div', { class: 'news' }, h('label', { class: 'check' }, box, h('span', {}, t('news'))), t('newsHint') && h('small', {}, t('newsHint'))) }; };
 const noteInput = () => h('textarea', { rows: 2, maxlength: 500 });
 function signUpForm() {
-  const name = nameInput(), note = noteInput();
+  const name = nameInput(), note = noteInput(), news = newsBox();
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
   const pw = h('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
   const btn = h('button', { class: 'btn wide' }, t('upButton'));
@@ -58,18 +60,18 @@ function signUpForm() {
     e.preventDefault();
     busy(btn, async () => {
       registering = true;
-      try { await db.register({ name: name.value.trim(), email: email.value.trim(), pw: pw.value, note: note.value.trim() }); known.set(); }
+      try { await db.register({ name: name.value.trim(), email: email.value.trim(), pw: pw.value, note: note.value.trim(), newsletter: news.box.checked }); known.set(); }
       finally { registering = false; if (db.user()) await route(db.user()); }
     });
   } },
     field(t('fName'), name, t('fNameHint')), field(t('fEmail'), email), field(t('fPassword'), pw, t('fPasswordHint')),
-    field(t('fNote'), note, t('fNoteHint')), btn, t('privacy') && h('small', {}, t('privacy'))),
+    field(t('fNote'), note, t('fNoteHint')), news.el, btn, t('privacy') && h('small', {}, t('privacy'))),
     h('p', { class: 'other' }, t('toIn'), ' ', h('button', { class: 'link', onclick: () => swap(signInForm()) }, t('inButton')))];
 }
 function completeForm() {
-  const name = nameInput(), note = noteInput(), btn = h('button', { class: 'btn wide' }, t('upButton'));
-  return [h('h2', {}, t('upTitle')), t('upText') && h('p', {}, t('upText')), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, async () => { await db.createProfile({ name: name.value.trim(), note: note.value.trim() }); await route(db.user()); }); } },
-    field(t('fName'), name, t('fNameHint')), field(t('fNote'), note, t('fNoteHint')), btn, outLink())];
+  const name = nameInput(), note = noteInput(), news = newsBox(), btn = h('button', { class: 'btn wide' }, t('upButton'));
+  return [h('h2', {}, t('upTitle')), t('upText') && h('p', {}, t('upText')), h('form', { onsubmit: e => { e.preventDefault(); busy(btn, async () => { await db.createProfile({ name: name.value.trim(), note: note.value.trim(), newsletter: news.box.checked }); await route(db.user()); }); } },
+    field(t('fName'), name, t('fNameHint')), field(t('fNote'), note, t('fNoteHint')), news.el, btn, outLink())];
 }
 const outLink = () => h('button', { type: 'button', class: 'link', onclick: () => db.signOut() }, 'Atsijungti');
 function waiting() {
@@ -97,17 +99,19 @@ function slider(items) {
   let i = 0, x0 = null, swiped = false;
   const frames = items.map((w, k) => {
     const img = picture(w.thumb, w.title);
-    return { w, img, full: k !== 0 ? null : load(k), el: h('button', { class: 'cut', 'aria-label': `Atidaryti „${w.title}“`, onclick: () => (k === i ? open(w.id) : go(k)) }, img) };
+    return { w, img, full: k !== 0 ? null : load(k), el: h('button', { class: 'cut', 'aria-label': `Atidaryti „${w.title}“`, onclick: () => { if (k !== i) return go(k); growFrom = img; open(w.id); } }, img) };
   });
   function load(k) { return db.getImage(items[k].id, 0).then(b => { if (b) frames[k].img.src = imgUrl(b); }).catch(() => {}); }
-  const text = h('div', { class: 'slide-text', 'aria-live': 'polite' });
-  const dots = items.map((w, k) => h('button', { 'aria-label': w.title, onclick: () => go(k) }));
+  const text = h('div', { class: 'slide-text' });
+  const dots = items.map((w, k) => h('button', { 'aria-label': w.title, onclick: () => go(k) }, h('i', { onanimationend: () => go(i + 1) })));
+  const pause = h('button', { class: 'pause', onclick: () => { const off = el.classList.toggle('stopped'); pause.setAttribute('aria-label', off ? 'Paleisti automatinį keitimą' : 'Sustabdyti automatinį keitimą'); pause.classList.toggle('off', off); }, 'aria-label': 'Sustabdyti automatinį keitimą' });
   const el = h('section', { class: 'slider', 'aria-label': 'Naujausi darbai' },
     h('div', { class: 'stage' }, frames.map(f => f.el)), text,
     items.length > 1 && h('div', { class: 'slide-nav' },
       h('button', { class: 'arrow', 'aria-label': 'Ankstesnis darbas', onclick: () => go(i - 1) }, chevron(-1)),
       h('div', { class: 'dots' }, dots),
-      h('button', { class: 'arrow', 'aria-label': 'Kitas darbas', onclick: () => go(i + 1) }, chevron(1))));
+      h('button', { class: 'arrow', 'aria-label': 'Kitas darbas', onclick: () => go(i + 1) }, chevron(1)), !still && pause));
+  if (!still && items.length > 1) { el.classList.add('auto'); new IntersectionObserver(es => el.classList.toggle('away', !es.at(-1).isIntersecting), { threshold: .35 }).observe(el); }
   function go(k) {
     const n = items.length; i = (k + n) % n;
     frames[i].full ??= load(i);
@@ -115,9 +119,8 @@ function slider(items) {
     dots.forEach((d, j) => d.setAttribute('aria-current', String(j === i)));
     const w = items[i];
     el.style.setProperty('--tint', w.tint || 'var(--soft)');
-    text.replaceChildren(h('h1', {}, w.title), h('p', {}, w.materials || w.category),
+    text.replaceChildren(rise(h('h1', {}, w.title)), h('p', {}, w.materials || w.category),
       h('button', { class: 'btn', onclick: () => open(w.id) }, t('view')));
-    if (!still.matches) text.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
   }
   el.addEventListener('pointerdown', e => { x0 = e.clientX; });
   el.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 45) { swiped = true; setTimeout(() => { swiped = false; }, 50); go(i + (e.clientX < x0 ? 1 : -1)); } x0 = null; });
@@ -162,10 +165,11 @@ function wall(first) {
   addEventListener('resize', onSize);
   return h('section', { class: 'works' }, h('div', { class: 'works-head' }, h('h2', {}, t('galleryTitle')), t('galleryText') && h('p', {}, t('galleryText'))), h('div', { class: 'cats' }, cats), grid, h('div', { class: 'more' }, more));
 }
-const tile = w => h('button', { class: 'tile', onclick: () => open(w.id) },
-  picture(w.thumb, '', { width: w.w, height: w.h, loading: 'lazy', style: { background: w.tint } }),
+let growFrom = null;
+const tile = w => reveal(h('button', { class: 'tile', onclick: e => { growFrom = e.currentTarget.querySelector('img'); open(w.id); } },
+  h('span', { class: 'fr' }, picture(w.thumb, '', { width: w.w, height: w.h, style: { background: w.tint } })),
   h('span', { class: 'tile-t' }, w.title),
-  h('span', { class: 'tile-m' }, isNew(w) && h('b', {}, t('fresh')), w.availability === 'sold' ? t('sold') : w.category));
+  h('span', { class: 'tile-m' }, isNew(w) && h('b', {}, t('fresh')), w.availability === 'sold' ? t('sold') : w.category)));
 
 /* ---------- Darbo langas ---------- */
 const open = id => { location.hash = '#/darbas/' + id; };
@@ -203,7 +207,7 @@ async function viewer(id) {
   if (w.imageCount > 1) for (let i = 0; i < w.imageCount; i++) thumbs.append(h('button', { onclick: () => pick(i), 'aria-label': `${i + 1} nuotrauka iš ${w.imageCount}` }, String(i + 1)));
   const tg = telegramUrl(mem.telegram, w);
   const list = h('ul', { class: 'comments' }), title = h('h3', {}, t('comments'));
-  const box = h('textarea', { rows: 2, maxlength: 1000, required: true, 'aria-label': 'Jūsų komentaras', placeholder: t('commentHint') });
+  const box = h('textarea', { name: 'komentaras', id: 'komentaras', autocapitalize: 'sentences', rows: 2, maxlength: 1000, required: true, 'aria-label': 'Jūsų komentaras', placeholder: t('commentHint') });
   const send = h('button', { class: 'btn' }, t('commentButton'));
   const refresh = async () => {
     const cs = await db.listComments(w.id);
@@ -228,8 +232,8 @@ async function viewer(id) {
   const mine = dlg;
   mine.addEventListener('close', () => { mine.remove(); if (dlg === mine) { dlg = openId = null; if (location.hash.startsWith('#/darbas/')) history.pushState(null, '', '#/'); } });
   mine.addEventListener('click', e => { if (e.target === mine) mine.close(); });
-  document.body.append(mine); mine.showModal();
-  if (!still.matches) $('.v-img', mine).animate([{ clipPath: 'polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)' }, { clipPath: 'polygon(0 0,100% 0,100% 0,100% 100%,100% 100%,0 100%,0 100%,0 0)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  const src = growFrom; growFrom = null;
+  grow(src, () => { document.body.append(mine); mine.showModal(); }, big);
   pick(0);
   refresh().catch(e => toast(errText(e), true));
 }
@@ -239,7 +243,14 @@ function closeViewer() { openId = null; if (dlg) { const d = dlg; dlg = null; d.
 function account() {
   const pw = h('input', { type: 'password', required: true, autocomplete: 'current-password' });
   const del = h('button', { class: 'btn danger' }, 'Ištrinti paskyrą');
-  const d = h('dialog', { class: 'confirm' }, h('h2', { tabindex: -1, autofocus: true }, me.name), h('p', {}, me.email),
+  const news = newsBox(me.newsletter);
+  news.box.addEventListener('change', async () => {
+    const on = news.box.checked; news.box.disabled = true;
+    try { await db.setNewsletter(on); me.newsletter = on; toast(on ? 'Naujienlaiškius gausite' : 'Naujienlaiškių nebegausite'); }
+    catch (e) { news.box.checked = !on; toast(errText(e), true); }
+    news.box.disabled = false;
+  });
+  const d = h('dialog', { class: 'confirm' }, h('h2', { tabindex: -1, autofocus: true }, me.name), h('p', {}, me.email), me.role !== 'admin' && news.el,
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { d.close(); db.signOut(); } }, 'Atsijungti'), h('button', { class: 'btn quiet', onclick: () => d.close() }, 'Uždaryti')),
     me.role !== 'admin' && h('details', {}, h('summary', {}, 'Ištrinti paskyrą'),
       h('form', { onsubmit: e => { e.preventDefault(); busy(del, async () => { await db.deleteAccount(pw.value); d.close(); toast('Paskyra ir komentarai ištrinti.'); }); } },
@@ -258,6 +269,7 @@ function openFromHash() {
   const wantC = location.hash === '#/kontaktai', was = !c.hidden;
   if (wantC && !was) galleryY = scrollY;
   c.hidden = !wantC; g.hidden = wantC;
+  if (wantC && !was) { c.classList.remove('enter'); void c.offsetWidth; c.classList.add('enter'); }
   if (wantC !== was) scrollTo(0, wantC ? 0 : galleryY);
   document.querySelectorAll('.top [data-r]').forEach(a => { if ((a.dataset.r === 'contacts') === wantC) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (m) { if (openId !== m[1]) viewer(m[1]); } else closeViewer();

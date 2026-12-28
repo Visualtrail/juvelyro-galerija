@@ -89,7 +89,7 @@ export function gem3d(box) {
   const uR = u('R'), uL = u('L');
   cv.setAttribute('aria-hidden', 'true');
   box.append(cv);
-  let scale = Math.max(1.6, Math.min(devicePixelRatio || 1, 2)), tx = 0, ty = 0, px = 0, py = 0, spin = .35, last = 0, slow = 0, seen = true;
+  let scale = Math.max(1.6, Math.min(devicePixelRatio || 1, 2)), tx = 0, ty = 0, px = 0, py = 0, spin = .35, vel = .0042, last = 0, grab = null, slow = 0, seen = true;
   const size = () => { const s = Math.min(1100, Math.max(64, Math.round(cv.clientWidth * scale))); if (cv.width !== s) { cv.width = cv.height = s; gl.viewport(0, 0, s, s); } };
   const draw = () => {
     size();
@@ -107,15 +107,24 @@ export function gem3d(box) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { addEventListener('resize', draw); return true; }
   const move = e => { tx = e.clientX / innerWidth * 2 - 1; ty = e.clientY / innerHeight * 2 - 1; };
   addEventListener('pointermove', move, { passive: true });
+  // Akmenį galima pasukti pirštu; slenkant puslapį jis irgi pasisuka.
+  cv.style.touchAction = 'pan-y'; cv.style.cursor = 'grab';
+  cv.addEventListener('pointerdown', e => { grab = { x: e.clientX, t: e.timeStamp }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
+  cv.addEventListener('pointermove', e => { if (!grab) return; const dx = e.clientX - grab.x, k = 3.2 / cv.clientWidth; spin += dx * k; vel = Math.max(-.012, Math.min(.012, dx * k / Math.max(8, e.timeStamp - grab.t))); grab = { x: e.clientX, t: e.timeStamp }; });
+  const drop = () => { grab = null; cv.style.cursor = 'grab'; };
+  cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+  let sy = scrollY;
+  const scr = () => { vel += Math.max(-.002, Math.min(.002, (scrollY - sy) * .00002)); sy = scrollY; };
+  addEventListener('scroll', scr, { passive: true });
   new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; }).observe(cv);
   (function tick(now) {
-    if (!cv.isConnected) { removeEventListener('pointermove', move); gl.getExtension('WEBGL_lose_context')?.loseContext(); return; }
+    if (!cv.isConnected) { removeEventListener('pointermove', move); removeEventListener('scroll', scr); gl.getExtension('WEBGL_lose_context')?.loseContext(); return; }
     requestAnimationFrame(tick);
     const dt = now - last;
     if (!seen || document.hidden || dt < 30) return;
     last = now;
     // Lėtesniame įrenginyje mažiname raišką, kad judesys liktų tolygus.
-    if (dt < 1000) { slow = dt > 60 ? slow + 1 : 0; if (slow > 8 && scale > .6) { scale *= .75; slow = 0; } spin += dt * .00016; }
+    if (dt < 1000) { slow = dt > 60 ? slow + 1 : 0; if (slow > 8 && scale > .6) { scale *= .75; slow = 0; } if (!grab) { const base = vel < 0 ? -.00018 : .00018; vel += (base - vel) * Math.min(1, dt * .0016); spin += dt * vel; } }
     px += (tx - px) * .06; py += (ty - py) * .06;
     draw();
   })(performance.now());

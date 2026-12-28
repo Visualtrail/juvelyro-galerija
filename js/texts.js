@@ -5,6 +5,7 @@ export const TEXTS = [
   ['Pirmas puslapis', [
     ['headline', 'Antraštė', 'Papuošalai, kuriuos pirmieji pamatote jūs'],
     ['intro', 'Trumpas aprašymas', 'Uždara mūsų dirbtuvės galerija. Nauji darbai čia pasirodo anksčiau nei bet kur kitur, o apie kiekvieną galite pasikalbėti tiesiai su juvelyru.', 1],
+    ['ticker', 'Bėganti juosta (žodžius atskirkite kableliais)', 'Žiedai, Auskarai, Pakabukai, Apyrankės'],
     ['aboutTitle', 'Antras blokas: antraštė', 'Kiekvienas darbas gimsta rankose'],
     ['aboutText', 'Antras blokas: aprašymas', 'Čia rasite žiedus, auskarus, pakabukus ir apyrankes, sukurtus po vieną. Prie kiekvieno darbo nurodytos medžiagos ir ar jį dar galima įsigyti. Patiko idėja, bet norėtumėte kito akmens ar metalo? Parašykite, aptarsime.', 1],
     ['stepsTitle', 'Kaip patekti: antraštė', 'Kaip patekti į galeriją'],
@@ -23,6 +24,8 @@ export const TEXTS = [
     ['fPasswordHint', 'Paaiškinimas po slaptažodžiu', 'Bent 8 simboliai.'],
     ['fNote', 'Laukas: žinutė juvelyrui', 'Kaip mus pažįstate?'],
     ['fNoteHint', 'Paaiškinimas po žinute', 'Pavyzdžiui, ką esate užsakę arba kas rekomendavo.', 1],
+    ['news', 'Naujienlaiškių varnelė', 'Sutinku gauti naujienlaiškius apie naujus darbus galerijoje.', 1],
+    ['newsHint', 'Paaiškinimas po varnele', 'Sutikimą bet kada galite atšaukti skiltyje „Paskyra“.'],
     ['privacy', 'Pastaba po registracijos forma', 'Vardą, el. paštą ir žinutę mato juvelyras. Paskyrą galite ištrinti bet kada.', 1],
     ['upButton', 'Registracijos mygtukas', 'Registruotis'],
     ['inButton', 'Prisijungimo mygtukas', 'Prisijungti'],

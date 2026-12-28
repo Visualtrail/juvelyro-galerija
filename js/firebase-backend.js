@@ -40,16 +40,26 @@ const api = {
   signIn: (email, pw) => F.signInWithEmailAndPassword(auth, email, pw),
   signOut: () => F.signOut(auth),
   resetPassword: email => F.sendPasswordResetEmail(auth, email),
-  async register({ name, email, pw, note }) {
+  async register({ name, email, pw, note, newsletter }) {
     await F.createUserWithEmailAndPassword(auth, email, pw);
-    await api.createProfile({ name, note });
+    await api.createProfile({ name, note, newsletter });
     // Jei laiško išsiųsti nepavyko, klientas gali jį išsiųsti iš laukimo ekrano.
     await F.sendEmailVerification(auth.currentUser).catch(() => {});
   },
-  createProfile: ({ name, note }) => F.setDoc(ref('users', auth.currentUser.uid), {
-    name, note, email: auth.currentUser.email, status: 'pending', role: 'client',
-    emailVerified: auth.currentUser.emailVerified, createdAt: F.serverTimestamp()
-  }),
+  async createProfile({ name, note, newsletter }) {
+    const r = ref('users', auth.currentUser.uid), base = {
+      name, note, email: auth.currentUser.email, status: 'pending', role: 'client',
+      emailVerified: auth.currentUser.emailVerified, createdAt: F.serverTimestamp()
+    };
+    try { await F.setDoc(r, { ...base, newsletter: !!newsletter, newsletterAt: F.serverTimestamp() }); }
+    catch (e) {
+      if (e.code !== 'permission-denied') throw e;
+      // Firebase konsolėje dar senos taisyklės be naujienlaiškių laukų: registracija vis tiek turi pavykti.
+      console.warn('Atnaujinkite firestore.rules: sutikimas gauti naujienlaiškius neišsaugotas.');
+      await F.setDoc(r, base);
+    }
+  },
+  setNewsletter: on => F.updateDoc(ref('users', auth.currentUser.uid), { newsletter: on, newsletterAt: F.serverTimestamp() }),
   resendVerification: () => F.sendEmailVerification(auth.currentUser),
   async getProfile() {
     const u = auth.currentUser;
@@ -142,7 +152,7 @@ const api = {
   },
   deleteComment: id => F.deleteDoc(ref('comments', id)),
 
-  listUsers: async () => (await rows(F.query(col('users')))).map(u => ({ ...u, uid: u.id, createdAt: ms(u.createdAt) }))
+  listUsers: async () => (await rows(F.query(col('users')))).map(u => ({ ...u, uid: u.id, createdAt: ms(u.createdAt), newsletterAt: ms(u.newsletterAt) }))
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
   setStatus: (uid, status) => F.updateDoc(ref('users', uid), { status, decidedAt: F.serverTimestamp() })
 };

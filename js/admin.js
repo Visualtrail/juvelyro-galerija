@@ -46,7 +46,7 @@ async function worksView() {
   }
   await load();
   return [h('div', { class: 'a-head' }, h('h1', {}, 'Darbai'), h('button', { class: 'btn', onclick: () => editor(null) }, 'Įkelti darbą')),
-    list.children.length ? list : h('p', { class: 'none' }, 'Galerija dar tuščia. Įkelkite pirmą darbą, o patvirtinti klientai jį iškart pamatys.'), more, categoriesBox()];
+    categoriesBox(), list.children.length ? list : h('p', { class: 'none' }, 'Galerija dar tuščia. Įkelkite pirmą darbą, o patvirtinti klientai jį iškart pamatys.'), more];
 }
 function row(w) {
   return h('li', {}, picture(w.thumb, ''),
@@ -65,7 +65,11 @@ async function editor(w) {
   }
   const title = h('input', { required: true, maxlength: 120, value: w?.title || '' });
   const cats = [...new Set([...(mem.categories || []), w?.category].filter(Boolean))];
-  const category = h('select', {}, cats.map(c => h('option', { selected: c === w?.category }, c)));
+  const NEW = '\u0000';
+  const newCat = h('input', { maxlength: 40, placeholder: 'Naujos kategorijos pavadinimas', 'aria-label': 'Naujos kategorijos pavadinimas', hidden: true });
+  const category = h('select', { onchange: () => { newCat.hidden = category.value !== NEW; newCat.required = !newCat.hidden; if (!newCat.hidden) newCat.focus(); } },
+    cats.map(c => h('option', { value: c, selected: c === w?.category }, c)), h('option', { value: NEW }, '+ Nauja kategorija'));
+  if (!cats.length) { newCat.hidden = false; newCat.required = true; }
   const materials = h('input', { maxlength: 200, value: w?.materials || '', placeholder: '585 auksas, safyras' });
   const description = h('textarea', { rows: 4, maxlength: 3000, value: w?.description || '' });
   const availability = h('select', {}, Object.entries(AVAIL).map(([k, v]) => h('option', { value: k, selected: k === w?.availability }, v)));
@@ -94,7 +98,14 @@ async function editor(w) {
     if (!form.reportValidity()) return;
     if (!imgs.length) return toast('Pridėkite bent vieną nuotrauką.', true);
     await busy(btn, async () => {
-      const data = { title: title.value.trim(), category: category.value, materials: materials.value.trim(), description: description.value.trim(), availability: availability.value, published };
+      let cat = category.value;
+      if (cat === NEW) {
+        const v = newCat.value.trim(), known = cats.find(c => sameCat(c, v));
+        if (!v) { newCat.focus(); throw Object.assign(new Error('cat'), { userText: 'Įrašykite naujos kategorijos pavadinimą.' }); }
+        cat = known || v;
+        if (!known) await saveCategories([...(mem.categories || []), v]);
+      }
+      const data = { title: title.value.trim(), category: cat, materials: materials.value.trim(), description: description.value.trim(), availability: availability.value, published };
       if (changed) {
         const c = imgs[0].thumb ? imgs[0] : await cover(imgs[0].data);
         Object.assign(data, { thumb: c.thumb, w: c.w, h: c.h, tint: c.tint });
@@ -108,7 +119,7 @@ async function editor(w) {
   const draft = h('button', { type: 'button', class: 'btn quiet', onclick: () => submit(draft, false) }, w?.published ? 'Išsaugoti ir paslėpti' : 'Išsaugoti juodraštį');
   const form = h('form', { oninput: () => { dirty = true; }, onsubmit: e => e.preventDefault() },
     pics, h('div', { class: 'row' }, pick, file, h('label', { class: 'check' }, mark, `Ant naujų nuotraukų užrašyti „${pub.brand}“`)), status,
-    field('Pavadinimas', title), h('div', { class: 'two' }, field('Kategorija', category), field('Būsena', availability)),
+    field('Pavadinimas', title), h('div', { class: 'two' }, h('div', { class: 'field' }, field('Kategorija', category), newCat), field('Būsena', availability)),
     field('Medžiagos', materials), field('Aprašymas', description),
     h('div', { class: 'row end' }, draft, save));
   const leave = async () => { if (!dirty || await confirmBox('Uždaryti neišsaugojus pakeitimų?', 'Uždaryti')) d.close(); };
@@ -123,16 +134,43 @@ async function editor(w) {
 async function clientsView() {
   users = await db.listUsers(); frame();
   const set = (u, s, msg) => e => busy(e.target, async () => { await db.setStatus(u.uid, s); toast(msg); render(); });
-  const card = u => h('li', {}, h('div', { class: 'r-main' }, h('strong', {}, u.name), h('span', {}, u.email),
+  const card = u => h('li', {}, h('div', { class: 'r-main' }, h('strong', {}, u.name), h('a', { href: 'mailto:' + u.email }, u.email),
       h('span', { class: u.emailVerified ? 'state on' : 'state' }, u.emailVerified ? 'El. paštas patvirtintas' : 'El. paštas nepatvirtintas'),
+      u.role !== 'admin' && h('span', { class: u.newsletter ? 'state on' : 'state off' }, u.newsletter ? `Sutinka gauti naujienlaiškius${u.newsletterAt ? ` (${date(u.newsletterAt)})` : ''}` : 'Naujienlaiškių nesutiko gauti'),
       u.note && h('p', {}, u.note), h('small', {}, `Registravosi ${date(u.createdAt)}`)),
-    h('div', { class: 'r-act' },
-      u.role !== 'admin' && u.status !== 'approved' && h('button', { class: 'btn', onclick: set(u, 'approved', `${u.name}: prieiga suteikta`) }, u.status === 'pending' ? 'Patvirtinti' : 'Suteikti prieigą'),
-      u.role !== 'admin' && u.status !== 'blocked' && h('button', { class: 'btn quiet', onclick: set(u, 'blocked', `${u.name}: prieiga uždaryta`) }, u.status === 'pending' ? 'Atmesti' : 'Blokuoti')));
-  const group = (t, l, empty) => (l.length || empty) && [h('h2', {}, t), l.length ? h('ul', { class: 'rows' }, l.map(card)) : h('p', { class: 'none' }, empty)];
-  const by = s => users.filter(u => u.status === s && u.role !== 'admin');
+    u.role !== 'admin' && h('div', { class: 'r-act' },
+      u.status !== 'approved' && h('button', { class: 'btn', onclick: set(u, 'approved', `${u.name}: prieiga suteikta`) }, u.status === 'pending' ? 'Patvirtinti' : 'Suteikti prieigą'),
+      u.status !== 'blocked' && h('button', { class: 'btn quiet', onclick: set(u, 'blocked', `${u.name}: prieiga uždaryta`) }, u.status === 'pending' ? 'Atmesti' : 'Blokuoti')));
+  const clients = users.filter(u => u.role !== 'admin'), by = s => clients.filter(u => u.status === s);
+  const group = (name, l, empty) => (l.length || empty) && [h('h2', {}, l.length ? `${name} (${l.length})` : name), l.length ? h('ul', { class: 'rows' }, l.map(card)) : h('p', { class: 'none' }, empty)];
   return [h('h1', {}, 'Klientai'), group('Laukia patvirtinimo', by('pending'), 'Naujų registracijų nėra.'),
-    group('Turi prieigą', by('approved'), 'Patvirtintų klientų dar nėra.'), group('Prieiga uždaryta', by('blocked'))].flat(3).filter(Boolean);
+    group('Patvirtinti klientai', by('approved'), 'Patvirtintų klientų dar nėra.'), group('Prieiga uždaryta', by('blocked')), group('Administratoriai', users.filter(u => u.role === 'admin')),
+    clients.length > 0 && mailBox(clients)].flat(3).filter(Boolean);
+}
+
+const STATUS = { pending: 'Laukia', approved: 'Patvirtintas', blocked: 'Uždaryta' };
+function mailBox(clients) {
+  const consent = h('input', { type: 'checkbox', checked: true }), approved = h('input', { type: 'checkbox', checked: true });
+  const count = h('p', { role: 'status' }), out = h('textarea', { rows: 3, readonly: true, 'aria-label': 'El. pašto adresai' });
+  const pick = () => clients.filter(u => (!consent.checked || u.newsletter === true) && (approved.checked ? u.status === 'approved' : u.status !== 'blocked'));
+  const copy = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    try { await navigator.clipboard.writeText(out.value); } catch { out.focus(); out.select(); document.execCommand('copy'); }
+    toast(`Nukopijuota adresų: ${pick().length}`);
+  } }, 'Kopijuoti adresus');
+  const csv = h('button', { type: 'button', class: 'btn quiet', onclick: () => {
+    const day = x => (x ? new Date(x).toLocaleDateString('lt-LT') : '');
+    // Apostrofas neleidžia skaičiuoklei kliento įrašyto teksto vykdyti kaip formulės.
+    const cell = v => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+    const rows = [['Vardas', 'El. paštas', 'Būsena', 'El. paštas patvirtintas', 'Naujienlaiškiai', 'Sutikimo data', 'Registracija', 'Žinutė'],
+      ...pick().map(u => [u.name, u.email, STATUS[u.status], u.emailVerified ? 'Taip' : 'Ne', u.newsletter ? 'Taip' : 'Ne', u.newsletter ? day(u.newsletterAt) : '', day(u.createdAt), u.note])];
+    const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: 'klientai.csv' });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } }, 'Atsisiųsti CSV');
+  const warn = h('p', { class: 'state' }, 'Sąraše yra klientų, kurie nesutiko gauti naujienlaiškių. Jiems naujienlaiškių nesiųskite.');
+  const paint = () => { const l = pick(); out.value = l.map(u => u.email).join(', '); count.textContent = l.length ? `Pasirinkta adresų: ${l.length}` : 'Pagal šiuos filtrus adresų nėra.'; copy.disabled = csv.disabled = !l.length; warn.hidden = l.every(u => u.newsletter); };
+  consent.addEventListener('change', paint); approved.addEventListener('change', paint); paint();
+  return h('section', { class: 'mailbox' }, h('h2', {}, 'El. pašto adresai'), h('label', { class: 'check' }, consent, 'Tik sutikę gauti naujienlaiškius'), h('label', { class: 'check' }, approved, 'Tik patvirtinti klientai'),
+    count, warn, out, h('div', { class: 'row' }, copy, csv), h('small', {}, 'Siųsdami laišką adresus klijuokite į BCC lauką, kad klientai nematytų vieni kitų.'));
 }
 
 /* ---------- Komentarai ---------- */
@@ -216,12 +254,30 @@ async function contactsView() {
     h('label', { class: 'check' }, open, 'Kontaktus rodyti ir pirmame puslapyje, neprisijungusiems lankytojams'), btn)];
 }
 const field2 = (f, hint) => { f.append(h('small', {}, hint)); return f; };
+// Kategorijos išsaugomos iškart: pridėjus, perkėlus ar pašalinus
+const IDEAS = ['Sužadėtuvių žiedai', 'Vestuviniai žiedai', 'Kaklo papuošalai', 'Grandinėlės', 'Komplektai', 'Sagės', 'Sąsagos', 'Vyrams'];
+async function saveCategories(list) { const m = { ...mem, categories: list }; await db.saveMembers(m); mem = m; }
+const sameCat = (a, b) => a.toLocaleLowerCase('lt') === b.toLocaleLowerCase('lt');
 function categoriesBox() {
-  const cats = h('input', { value: (mem.categories || []).join(', ') }), btn = h('button', { class: 'btn' }, 'Išsaugoti kategorijas');
-  return h('details', {}, h('summary', {}, 'Darbų kategorijos'), h('form', { class: 'texts', onsubmit: e => { e.preventDefault(); busy(btn, async () => {
-    const m = { ...mem, categories: [...new Set(cats.value.split(',').map(s => s.trim()).filter(Boolean))] };
-    await db.saveMembers(m); mem = m; toast('Kategorijos išsaugotos');
-  }); } }, field('Kategorijos', cats, 'Atskirkite kableliais.'), h('div', {}, btn)));
+  const list = h('ul', { class: 'cat-list' }), ideas = h('div', { class: 'cat-ideas' });
+  const name = h('input', { maxlength: 40, placeholder: 'Pavyzdžiui, Sagės' }), btn = h('button', { class: 'btn' }, 'Pridėti');
+  const change = (b, next, msg) => busy(b, async () => { await saveCategories(next); paint(); toast(msg); });
+  const add = (b, v) => {
+    const cats = mem.categories || [];
+    if (cats.some(c => sameCat(c, v))) return toast(`Kategorija „${v}“ jau yra.`, true);
+    return change(b, [...cats, v], `Pridėta: ${v}`);
+  };
+  function paint() {
+    const cats = mem.categories || [];
+    list.replaceChildren(...cats.map((c, i) => h('li', {}, h('span', {}, c),
+      i > 0 && h('button', { type: 'button', class: 'link', 'aria-label': `Perkelti aukštyn: ${c}`, onclick: e => { const n = [...cats]; n.splice(i - 1, 0, ...n.splice(i, 1)); change(e.currentTarget, n, 'Tvarka pakeista'); } }, 'Aukštyn'),
+      h('button', { type: 'button', class: 'link bad', 'aria-label': `Pašalinti: ${c}`, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Pašalinti kategoriją „${c}“? Jos darbai liks galerijoje, bet pagal ją filtruoti nebus galima.`, 'Pašalinti')) change(b, cats.filter(x => x !== c), `Pašalinta: ${c}`); } }, 'Pašalinti'))));
+    const left = IDEAS.filter(v => !cats.some(c => sameCat(c, v)));
+    ideas.replaceChildren(...left.map(v => h('button', { type: 'button', class: 'btn quiet', onclick: e => add(e.currentTarget, v) }, '+ ' + v)));
+  }
+  paint();
+  return h('details', { class: 'cat-box' }, h('summary', {}, 'Kategorijos'), h('div', { class: 'texts' }, list,
+    h('form', { onsubmit: async e => { e.preventDefault(); const v = name.value.trim(); if (!v) return name.focus(); await add(btn, v); if (mem.categories.includes(v)) name.value = ''; } }, field('Nauja kategorija', name), btn), ideas));
 }
 
 /* ---------- Pradžia ---------- */

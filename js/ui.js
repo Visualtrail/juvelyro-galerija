@@ -10,6 +10,8 @@ export function h(tag, props = {}, ...kids) {
     else if (k === 'value' || k === 'checked' || k === 'selected') e[k] = v;
     else e.setAttribute(k, v === true ? '' : v);
   }
+  // Slaptažodžių pildymas siūlomas tik ten, kur laukas pats to prašo (registracija, prisijungimas).
+  if ((tag === 'input' || tag === 'textarea') && !props?.autocomplete) for (const [k, v] of [['autocomplete', 'off'], ['data-1p-ignore', ''], ['data-lpignore', 'true'], ['data-bwignore', 'true'], ['data-form-type', 'other']]) e.setAttribute(k, v);
   e.append(...kids.flat(Infinity).filter(x => x != null && x !== false));
   return e;
 }
@@ -87,7 +89,7 @@ export const plural = (n, one, few, many) => {
 
 export const AVAIL = { available: 'Galima įsigyti', order: 'Gaminama pagal užsakymą', sold: 'Parduota' };
 export const DEFAULTS = {
-  public: { brand: 'Mia juvelyrika', theme: 'rose', texts: {}, logo: null, cover: null },
+  public: { brand: 'Mia juvelyrika', theme: 'electric', texts: {}, logo: null, cover: null },
   members: { telegram: '', contacts: {}, categories: ['Žiedai', 'Auskarai', 'Pakabukai', 'Apyrankės'] }
 };
 

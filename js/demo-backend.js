@@ -3,9 +3,9 @@ import { facets, shade, DEFAULTS } from './ui.js';
 
 const DAY = 864e5, now = Date.now();
 const admin = { uid: 'admin', name: 'Juvelyras', email: 'juvelyras@pavyzdys.lt', role: 'admin', status: 'approved', emailVerified: true, note: '', createdAt: now - 90 * DAY };
-const client = { uid: 'c1', name: 'Rūta K.', email: 'ruta@pavyzdys.lt', role: 'client', status: 'approved', emailVerified: true, note: 'Pirkau sužadėtuvių žiedą pavasarį.', createdAt: now - 40 * DAY };
+const client = { uid: 'c1', name: 'Rūta K.', email: 'ruta@pavyzdys.lt', role: 'client', status: 'approved', emailVerified: true, note: 'Pirkau sužadėtuvių žiedą pavasarį.', createdAt: now - 40 * DAY, newsletter: true, newsletterAt: now - 40 * DAY };
 const users = [
-  { uid: 'c2', name: 'Tomas Petrauskas', email: 'tomas@pavyzdys.lt', role: 'client', status: 'pending', emailVerified: true, note: 'Rekomendavo Rūta, ieškau vestuvinių žiedų.', createdAt: now - 2 * 36e5 },
+  { uid: 'c2', name: 'Tomas Petrauskas', email: 'tomas@pavyzdys.lt', role: 'client', status: 'pending', emailVerified: true, note: 'Rekomendavo Rūta, ieškau vestuvinių žiedų.', createdAt: now - 2 * 36e5, newsletter: true, newsletterAt: now - 2 * 36e5 },
   { uid: 'c3', name: 'Info Gold', email: 'info@pavyzdys.com', role: 'client', status: 'pending', emailVerified: false, note: '', createdAt: now - DAY },
   client, admin
 ];
@@ -74,8 +74,8 @@ const api = {
   async signIn(email) { say(users.find(u => u.email === email) || client); },
   async signOut() { say(null); },
   async resetPassword() {},
-  async register({ name, email, note }) { const u = { uid: 'n' + Date.now(), name, email, note, status: 'pending', role: 'client', emailVerified: false, createdAt: Date.now() }; users.unshift(u); say(u); },
-  async createProfile() {},
+  async register({ name, email, note, newsletter }) { const u = { uid: 'n' + Date.now(), name, email, note, status: 'pending', role: 'client', emailVerified: false, createdAt: Date.now(), newsletter, newsletterAt: Date.now() }; users.unshift(u); say(u); },
+  async createProfile() {}, async setNewsletter(on) { Object.assign(current, { newsletter: on, newsletterAt: Date.now() }); },
   async resendVerification() {},
   getProfile: async () => current,
   async deleteAccount() { users.splice(users.indexOf(current), 1); say(null); },
