@@ -4,11 +4,13 @@ import { t, setTexts } from './texts.js';
 import { applyTheme } from './themes.js';
 import { gem3d } from './gem3d.js';
 import { zoom } from './zoom.js';
+import { contactsBlock } from './contacts.js';
 
 const root = $('#app');
 const NEW_DAYS = 14;
 let pub = DEFAULTS.public, mem = DEFAULTS.members, me = null, registering = false;
 const cache = new Map();
+let order = []; // darbai ta tvarka, kuria rodomi galerijoje
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const isNew = w => w.firstPublishedAt && Date.now() - w.firstPublishedAt < NEW_DAYS * 864e5;
@@ -29,6 +31,7 @@ function door(panel) {
       h('div', { class: 'panel' }, h('div', { class: 'panel-in' }, panel))),
     (t('aboutTitle') || t('aboutText')) && h('section', { class: 'about' }, h('h2', {}, t('aboutTitle')), h('p', {}, t('aboutText'))),
     h('section', { class: 'steps' }, h('h2', {}, t('stepsTitle')), h('ol', {}, ['step1', 'step2', 'step3'].map(k => t(k) && h('li', {}, t(k)))))));
+  if (pub.contacts) $('.door').append(contactsBlock(pub.contacts, 'h2'));
   if (!pub.cover && !gem3d(art)) gem(art);
 }
 const swap = form => { door(form); $('.panel-in input')?.focus({ preventScroll: true }); };
@@ -81,13 +84,13 @@ function waiting() {
 async function gallery() {
   const first = await db.listWorks({});
   first.items.forEach(w => cache.set(w.id, w));
-  const tg = telegramUrl(mem.telegram);
   const header = h('header', { class: 'top' }, h('a', { class: 'home', href: '#/' }, logo(pub)),
-    h('nav', {}, tg && h('a', { href: tg, target: '_blank', rel: 'noopener' }, 'Telegram'),
+    h('nav', {}, h('a', { href: '#/', 'data-r': 'gallery' }, 'Galerija'), h('a', { href: '#/kontaktai', 'data-r': 'contacts' }, t('contactsTitle')),
       me.role === 'admin' && h('a', { href: 'admin.html' }, 'Skydelis'),
       h('button', { class: 'link', onclick: account }, 'Paskyra')));
-  if (!first.items.length) return show(header, h('main', { class: 'empty' }, h('h1', {}, t('emptyTitle')), h('p', {}, t('emptyText')), me.role === 'admin' && h('a', { class: 'btn', href: 'admin.html' }, 'Įkelti darbą')));
-  show(header, h('main', {}, slider(first.items.slice(0, 5)), wall(first)));
+  const contacts = h('main', { class: 'view-contacts', hidden: true }, contactsBlock({ ...mem.contacts, telegram: mem.telegram }));
+  if (!first.items.length) return show(header, contacts, h('main', { class: 'empty view-gallery' }, h('h1', {}, t('emptyTitle')), h('p', {}, t('emptyText')), me.role === 'admin' && h('a', { class: 'btn', href: 'admin.html' }, 'Įkelti darbą')));
+  show(header, contacts, h('main', { class: 'view-gallery' }, slider(first.items.slice(0, 5)), wall(first)));
 }
 
 function slider(items) {
@@ -146,7 +149,7 @@ function wall(first) {
   const count = () => (innerWidth < 640 ? 2 : innerWidth < 1100 ? 3 : 4);
   const place = w => { const c = cols.reduce((a, b) => (b.sum < a.sum - .01 ? b : a)); c.sum += w.h / w.w + .3; c.el.append(tile(w)); };
   const layout = () => { cols = Array.from({ length: count() }, () => ({ sum: 0, el: h('div', {}) })); grid.replaceChildren(...cols.map(c => c.el)); items.forEach(place); };
-  const add = r => { r.items.forEach(w => { cache.set(w.id, w); items.push(w); place(w); }); last = r.items.at(-1)?.id || last; more.hidden = !r.more; };
+  const add = r => { r.items.forEach(w => { cache.set(w.id, w); items.push(w); place(w); }); last = r.items.at(-1)?.id || last; more.hidden = !r.more; order = [...items]; };
   async function load(reset) {
     const my = ++seq, r = await db.listWorks({ category, after: reset ? null : last });
     if (my !== seq) return;
@@ -166,11 +169,14 @@ const tile = w => h('button', { class: 'tile', onclick: () => open(w.id) },
 
 /* ---------- Darbo langas ---------- */
 const open = id => { location.hash = '#/darbas/' + id; };
-let dlg = null;
+let dlg = null, openId = null;
 async function viewer(id) {
+  openId = id;
   const w = cache.get(id) || await db.getWork(id).catch(() => null);
-  if (!w || !(w.published || me.role === 'admin')) { history.replaceState(null, '', '#/'); return toast('Šio darbo galerijoje nebėra.', true); }
+  if (openId !== id) return;
+  if (!w || !(w.published || me.role === 'admin')) { openId = null; history.replaceState(null, '', '#/'); return toast('Šio darbo galerijoje nebėra.', true); }
   closeViewer();
+  openId = id;
   let cur = 0;
   const big = picture(w.thumb, w.title, { class: 'big', width: w.w, height: w.h });
   const pics = [];
@@ -182,7 +188,18 @@ async function viewer(id) {
     const b = await pics[i].catch(e => { toast(errText(e), true); pics[i] = null; return null; });
     if (b && cur === i) { big.removeAttribute('width'); big.removeAttribute('height'); big.src = imgUrl(b); }
   };
-  const full = () => zoom({ count: w.imageCount, start: cur, thumb: w.thumb, alt: w.title, get: i => (pics[i] ??= db.getImage(w.id, i)).catch(e => { pics[i] = null; toast(errText(e), true); return null; }), onChange: i => { if (i !== cur) pick(i); } });
+  // Per visą ekraną galima slinkti per visas nuotraukas, o po paskutinės – į kitą darbą.
+  const full = () => {
+    let zw = w, zi = cur;
+    const slide = () => { const id = zw.id, i = zi, own = zw === w; return { thumb: zw.thumb, title: zw.title, num: zw.imageCount > 1 ? `${i + 1} / ${zw.imageCount}` : '',
+      load: () => (own ? pics[i] ??= db.getImage(id, i) : db.getImage(id, i)).catch(e => { if (own) pics[i] = null; toast(errText(e), true); return null; }) }; };
+    zoom({ slide: slide(), step: (d, peek) => {
+      let nw = zw, ni = zi + d;
+      if (ni < 0 || ni >= zw.imageCount) { const k = order.findIndex(o => o.id === zw.id); nw = k < 0 ? null : order[k + d]; if (!nw) return null; ni = d > 0 ? 0 : nw.imageCount - 1; }
+      if (peek) return true;
+      zw = nw; zi = ni; return slide();
+    }, onClose: () => { if (zw !== w) open(zw.id); else if (zi !== cur) pick(zi); } });
+  };
   if (w.imageCount > 1) for (let i = 0; i < w.imageCount; i++) thumbs.append(h('button', { onclick: () => pick(i), 'aria-label': `${i + 1} nuotrauka iš ${w.imageCount}` }, String(i + 1)));
   const tg = telegramUrl(mem.telegram, w);
   const list = h('ul', { class: 'comments' }), title = h('h3', {}, t('comments'));
@@ -209,14 +226,14 @@ async function viewer(id) {
       title, list,
       h('form', { class: 'c-form', onsubmit: e => { e.preventDefault(); const msg = box.value.trim(); if (msg) busy(send, async () => { await db.addComment(w.id, msg, me); box.value = ''; await refresh(); }); } }, box, send)));
   const mine = dlg;
-  mine.addEventListener('close', () => { mine.remove(); if (dlg === mine) { dlg = null; if (location.hash.startsWith('#/darbas/')) history.pushState(null, '', '#/'); } });
+  mine.addEventListener('close', () => { mine.remove(); if (dlg === mine) { dlg = openId = null; if (location.hash.startsWith('#/darbas/')) history.pushState(null, '', '#/'); } });
   mine.addEventListener('click', e => { if (e.target === mine) mine.close(); });
   document.body.append(mine); mine.showModal();
   if (!still.matches) $('.v-img', mine).animate([{ clipPath: 'polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)' }, { clipPath: 'polygon(0 0,100% 0,100% 0,100% 100%,100% 100%,0 100%,0 100%,0 0)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
   pick(0);
   refresh().catch(e => toast(errText(e), true));
 }
-function closeViewer() { if (dlg) { const d = dlg; dlg = null; d.close(); } }
+function closeViewer() { openId = null; if (dlg) { const d = dlg; dlg = null; d.close(); } }
 
 /* ---------- Paskyra ---------- */
 function account() {
@@ -232,10 +249,18 @@ function account() {
 }
 
 /* ---------- Maršrutas ---------- */
+let galleryY = 0;
 function openFromHash() {
   const m = location.hash.match(/^#\/darbas\/([\w-]+)$/);
   if (!me || !(me.status === 'approved' || me.role === 'admin')) return;
-  if (m) viewer(m[1]); else closeViewer();
+  const g = $('.view-gallery'), c = $('.view-contacts');
+  if (!g) return;
+  const wantC = location.hash === '#/kontaktai', was = !c.hidden;
+  if (wantC && !was) galleryY = scrollY;
+  c.hidden = !wantC; g.hidden = wantC;
+  if (wantC !== was) scrollTo(0, wantC ? 0 : galleryY);
+  document.querySelectorAll('.top [data-r]').forEach(a => { if ((a.dataset.r === 'contacts') === wantC) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (m) { if (openId !== m[1]) viewer(m[1]); } else closeViewer();
 }
 addEventListener('hashchange', openFromHash);
 addEventListener('popstate', openFromHash);

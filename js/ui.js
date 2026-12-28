@@ -88,7 +88,7 @@ export const plural = (n, one, few, many) => {
 export const AVAIL = { available: 'Galima įsigyti', order: 'Gaminama pagal užsakymą', sold: 'Parduota' };
 export const DEFAULTS = {
   public: { brand: 'Mia juvelyrika', theme: 'rose', texts: {}, logo: null, cover: null },
-  members: { telegram: '', categories: ['Žiedai', 'Auskarai', 'Pakabukai', 'Apyrankės'] }
+  members: { telegram: '', contacts: {}, categories: ['Žiedai', 'Auskarai', 'Pakabukai', 'Apyrankės'] }
 };
 
 // Ankstesnėje versijoje antraštė ir tekstas buvo saugomi atskirai.
@@ -98,10 +98,12 @@ export const readPublic = p => {
   return { ...DEFAULTS.public, ...rest, texts: { ...old, ...rest.texts } };
 };
 
+// 8 612… ir 0 612… paverčiami tarptautiniu 370612…
+export const phoneDigits = v => v.replace(/\D/g, '').replace(/^00/, '').replace(/^[80](?=\d{8}$)/, '370');
 // Priima @vardas, t.me/vardas arba +370… ir grąžina nuorodos dalį
 export function telegramHandle(v) {
   v = (v || '').trim().replace(/^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i, '').replace(/^@/, '').replace(/[?/].*$/, '');
-  if (/^\+?[\d\s()-]{8,}$/.test(v)) return '+' + v.replace(/\D/g, '');
+  if (/^\+?[\d\s()-]{8,}$/.test(v)) return '+' + phoneDigits(v);
   return /^[a-z]\w{3,31}$/i.test(v) ? v : '';
 }
 export function telegramUrl(handle, work) {

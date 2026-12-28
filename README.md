@@ -31,7 +31,7 @@ Kol `js/config.js` neužpildytas, svetainė veikia demonstraciniu režimu su pav
 
 1. Užsiregistruokite svetainėje kaip paprastas klientas.
 2. Firebase konsolėje: **Firestore → Data → users → jūsų įrašas**, lauką `role` pakeiskite iš `client` į `admin`.
-3. Atidarykite `…/admin.html`, skiltyje **Puslapis** įkelkite logotipą, pasirinkite spalvas ir pakeiskite tekstus, skiltyje **Nustatymai** įrašykite Telegram kontaktą.
+3. Atidarykite `…/admin.html`, skiltyje **Puslapis** įkelkite logotipą, pasirinkite spalvas ir pakeiskite tekstus, skiltyje **Kontaktai** įrašykite Telegram ir kitus kontaktus.
 
 Administratoriaus teisių per svetainę gauti neįmanoma, jos suteikiamos tik konsolėje.
 

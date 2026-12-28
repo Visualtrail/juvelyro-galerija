@@ -60,6 +60,11 @@ export const TEXTS = [
     ['noComments', 'Kai komentarų nėra', 'Komentarų dar nėra. Būkite pirmi.'],
     ['commentHint', 'Užuomina komentaro lauke', 'Klausimas arba įspūdis'],
     ['commentButton', 'Komentavimo mygtukas', 'Komentuoti']
+  ]],
+  ['Kontaktai', [
+    ['contactsTitle', 'Antraštė ir meniu punktas', 'Kontaktai'],
+    ['contactsText', 'Aprašymas', 'Turite klausimą dėl darbo ar norite užsisakyti? Parašykite arba paskambinkite.', 1],
+    ['socialTitle', 'Socialinių tinklų antraštė', 'Sekite ir rašykite']
   ]]
 ];
 const DEF = Object.fromEntries(TEXTS.flatMap(g => g[1]).map(([k, , d]) => [k, d]));

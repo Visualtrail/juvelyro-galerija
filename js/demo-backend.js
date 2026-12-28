@@ -9,7 +9,7 @@ const users = [
   { uid: 'c3', name: 'Info Gold', email: 'info@pavyzdys.com', role: 'client', status: 'pending', emailVerified: false, note: '', createdAt: now - DAY },
   client, admin
 ];
-let pub = { ...DEFAULTS.public }, mem = { ...DEFAULTS.members, telegram: 'pavyzdys' };
+let pub = { ...DEFAULTS.public }, mem = { ...DEFAULTS.members, telegram: 'pavyzdys', contacts: { phone: '+370 600 00000', email: 'juvelyras@pavyzdys.lt', address: 'Pavyzdžio g. 1, Vilnius', hours: 'I–V 10–18 val.', instagram: '@pavyzdys', facebook: 'pavyzdys' } };
 let current = location.pathname.endsWith('admin.html') ? admin : null;
 const subs = [];
 

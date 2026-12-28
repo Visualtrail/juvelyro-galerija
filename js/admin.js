@@ -1,6 +1,7 @@
 import { db, isDemo } from './backend.js';
-import { h, $, toast, busy, confirmBox, errText, picture, date, telegramHandle, logo, imgUrl, readPublic, AVAIL, DEFAULTS, demoBar } from './ui.js';
+import { h, $, toast, busy, confirmBox, errText, picture, date, logo, imgUrl, readPublic, AVAIL, DEFAULTS, demoBar } from './ui.js';
 import { TEXTS, setTexts, defaultText } from './texts.js';
+import { DIRECT, SOCIAL } from './contacts.js';
 import { THEMES, applyTheme } from './themes.js';
 import { prepare, cover, coverPhoto, logoImage } from './image.js';
 
@@ -14,7 +15,7 @@ function gate(title, text, ...actions) {
 }
 const out = () => h('button', { class: 'btn quiet', onclick: () => db.signOut() }, 'Atsijungti');
 
-const SECTIONS = { works: ['Darbai', worksView], clients: ['Klientai', clientsView], comments: ['Komentarai', commentsView], page: ['Puslapis', pageView], settings: ['Nustatymai', settingsView] };
+const SECTIONS = { works: ['Darbai', worksView], clients: ['Klientai', clientsView], comments: ['Komentarai', commentsView], page: ['Puslapis', pageView], contacts: ['Kontaktai', contactsView] };
 const body = h('main', { class: 'a-body' });
 let renderSeq = 0;
 function frame() {
@@ -45,7 +46,7 @@ async function worksView() {
   }
   await load();
   return [h('div', { class: 'a-head' }, h('h1', {}, 'Darbai'), h('button', { class: 'btn', onclick: () => editor(null) }, 'Įkelti darbą')),
-    list.children.length ? list : h('p', { class: 'none' }, 'Galerija dar tuščia. Įkelkite pirmą darbą, o patvirtinti klientai jį iškart pamatys.'), more];
+    list.children.length ? list : h('p', { class: 'none' }, 'Galerija dar tuščia. Įkelkite pirmą darbą, o patvirtinti klientai jį iškart pamatys.'), more, categoriesBox()];
 }
 function row(w) {
   return h('li', {}, picture(w.thumb, ''),
@@ -176,7 +177,7 @@ async function pageView() {
       busy(btn, async () => {
         const texts = {};
         for (const [k, el] of inputs) { const v = el.value.trim(); if (v !== defaultText(k)) texts[k] = v; }
-        const p = { brand: brand.value.trim(), ...draft, texts };
+        const p = { ...pub, brand: brand.value.trim(), ...draft, texts };
         await db.savePublic(p); pub = p; setTexts(texts); frame(); toast('Išsaugota. Klientai pakeitimus matys perkrovę puslapį.');
       });
     } },
@@ -190,19 +191,37 @@ async function pageView() {
       groups, h('div', { class: 'savebar' }, btn))];
 }
 
-/* ---------- Nustatymai ---------- */
-async function settingsView() {
-  const tg = h('input', { value: mem.telegram, placeholder: '@vardas arba +370…' });
-  const cats = h('input', { value: (mem.categories || []).join(', ') });
+/* ---------- Kontaktai ---------- */
+async function contactsView() {
+  const now = { ...mem.contacts, telegram: mem.telegram }, inputs = new Map();
+  const make = ([k, label, ph]) => { const el = h('input', { value: now[k] || '', placeholder: ph, maxlength: 200 }); inputs.set(k, el); return field(label, el); };
+  const open = h('input', { type: 'checkbox', checked: !!pub.contacts });
   const btn = h('button', { class: 'btn' }, 'Išsaugoti');
-  return [h('h1', {}, 'Nustatymai'), h('form', { class: 'settings', onsubmit: e => {
+  return [h('h1', {}, 'Kontaktai'), h('form', { class: 'settings', onsubmit: e => {
     e.preventDefault();
-    if (tg.value.trim() && !telegramHandle(tg.value)) { tg.focus(); return toast('Telegram vardas netinka. Įrašykite, pavyzdžiui, @vardas arba +37061234567.', true); }
+    const c = {};
+    for (const [k, label, ph, f] of [...DIRECT, ...SOCIAL]) {
+      const v = inputs.get(k).value.trim();
+      if (v && f && !f(v)) { inputs.get(k).focus(); return toast(`Patikrinkite lauką „${label}“. Tinka, pavyzdžiui: ${ph}`, true); }
+      if (v) c[k] = v;
+    }
     busy(btn, async () => {
-      const m = { telegram: tg.value.trim(), categories: [...new Set(cats.value.split(',').map(s => s.trim()).filter(Boolean))] };
-      await db.saveMembers(m); mem = m; toast('Išsaugota');
+      const { telegram = '', ...contacts } = c;
+      const m = { ...mem, telegram, contacts }; await db.saveMembers(m); mem = m;
+      const p = { ...pub, contacts: open.checked && Object.keys(c).length ? c : null }; await db.savePublic(p); pub = p;
+      toast('Išsaugota');
     });
-  } }, field('Telegram', tg, 'Į šį kontaktą klientai rašys iš kiekvieno darbo.'), field('Kategorijos', cats, 'Atskirkite kableliais.'), btn)];
+  } }, h('p', { class: 'hint' }, 'Klientai mato tik užpildytus laukus.'), DIRECT.map(make),
+    h('h2', {}, 'Socialiniai tinklai'), field2(make(SOCIAL[0]), 'Į šį kontaktą klientai rašo iš kiekvieno darbo.'), SOCIAL.slice(1).map(make),
+    h('label', { class: 'check' }, open, 'Kontaktus rodyti ir pirmame puslapyje, neprisijungusiems lankytojams'), btn)];
+}
+const field2 = (f, hint) => { f.append(h('small', {}, hint)); return f; };
+function categoriesBox() {
+  const cats = h('input', { value: (mem.categories || []).join(', ') }), btn = h('button', { class: 'btn' }, 'Išsaugoti kategorijas');
+  return h('details', {}, h('summary', {}, 'Darbų kategorijos'), h('form', { class: 'texts', onsubmit: e => { e.preventDefault(); busy(btn, async () => {
+    const m = { ...mem, categories: [...new Set(cats.value.split(',').map(s => s.trim()).filter(Boolean))] };
+    await db.saveMembers(m); mem = m; toast('Kategorijos išsaugotos');
+  }); } }, field('Kategorijos', cats, 'Atskirkite kableliais.'), h('div', {}, btn)));
 }
 
 /* ---------- Pradžia ---------- */
